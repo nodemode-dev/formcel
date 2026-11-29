@@ -19,6 +19,7 @@ pyinstaller --noconfirm --clean --onefile %WINDOWED% --name formcel-engine ^
   --add-data "%ROOT%\backend\app\services\xlsx\future.json;app\services\xlsx" ^
   --add-data "%ROOT%\backend\app\services\pyrun_child.py;app\services" ^
   --add-data "%ROOT%\backend\app\services\gas_runner.js;app\services" ^
+  --add-data "%ROOT%\THIRD-PARTY-NOTICES.txt;." ^
   --collect-submodules app --collect-submodules uvicorn --hidden-import formcel_engine ^
   --exclude-module psycopg --exclude-module psycopg_binary --exclude-module chardet ^
   "%ROOT%\backend\engine_main.py" || exit /b 1

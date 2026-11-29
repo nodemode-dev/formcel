@@ -10,7 +10,7 @@ from . import window_key
 from .window_key import WindowKeyGuard
 import asyncio
 
-from .routers import automation, claude_code, collab, commands, fonts, live, mcp, printpreview, quotes, review, share, spell, terminal, tplthumb, workbooks
+from .routers import automation, claude_code, collab, commands, fonts, live, mcp, notices, printpreview, quotes, review, share, spell, terminal, tplthumb, workbooks
 from .services import claude_code as claude_service, scheduler, terminal as terminal_service
 from .version import VERSION
 
@@ -55,6 +55,7 @@ app.include_router(fonts.router)
 app.include_router(automation.router)
 app.include_router(automation.v1)
 app.include_router(quotes.router)
+app.include_router(notices.router)
 
 
 @app.exception_handler(OverflowError)

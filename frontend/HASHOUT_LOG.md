@@ -7,6 +7,12 @@ Last updated: 2026-11-13 · v0.43.0: browser demo pages, the inline mark in the 
 
 ---
 
+## Unreleased · About FormCel shows the third-party notices (2026-11-29)
+
+- src/ui/notices.ts :: `thirdPartyNotices` · a closed "Third-party notices" section; the first time it is opened it reads `GET /api/notices` into a fixed-height scrolling block (320 px, reserved by the block itself, so the text arriving moves nothing else). A failed read says so and points to `THIRD-PARTY-NOTICES.txt` beside the app, and the next opening tries again.
+- src/ui/shell-mount.ts :: `aboutDialog` · appends the section under the licence line. styles/menubar.css :: `.fc-notices`, `.fc-notices-text` · tokens only.
+- Not run: the dialog in a browser or the desktop shell; checked with `tsc --noEmit` and a build.
+
 ## v0.45.0 entries · the dock is the family module 2.2.0 and has an Antigravity tab (2026-11-19)
 
 - src/dock/ · the family's shared module at 2.2.0, copied whole from FormVis ddc893ae, 16 entries with `MANIFEST.json` (`agents.ts` is new). Never edited here; `./formcel agents check` compares every file with the manifest. In 2.2.0 the module takes its agent kinds from the adapter, every control carries `data-dock-part`, and a kind the adapter does not list has no hidden button or row.

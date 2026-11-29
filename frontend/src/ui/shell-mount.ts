@@ -7,6 +7,7 @@ import { MenuBar } from './menubar';
 import { withJob } from './jobs';
 import { actions, el, makeModal, type Modal } from './modal';
 import { NativeMenus, wantsNativeMenus } from './native-menu';
+import { thirdPartyNotices } from './notices';
 import { registerShellCommands } from './shellcmds';
 import type { ShellParts } from './shell';
 import { StatusBar, type ViewMode } from './statusbar';
@@ -53,6 +54,7 @@ function aboutDialog(): () => void {
       versions = el('p', 'fc-about-versions', '');
       lines.appendChild(versions);
       lines.appendChild(el('p', 'fc-about-licence', 'Apache-2.0 licence.'));
+      lines.appendChild(thirdPartyNotices());
       m.body.append(lines, actions('Close', () => m.close(), () => m.close(), [], ''));
     }
     void Promise.all([engine().version(), fetch('/api/health').then((r) => r.json() as Promise<{ engine?: { version?: string } }>).catch(() => null)]).then(([wasm, health]) => {

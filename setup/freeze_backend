@@ -79,6 +79,7 @@ pyinstaller --noconfirm --clean "$mode" --name formcel-engine \
   --add-data "$root/backend/app/services/xlsx/future.json${sep}app/services/xlsx" \
   --add-data "$root/backend/app/services/pyrun_child.py${sep}app/services" \
   --add-data "$root/backend/app/services/gas_runner.js${sep}app/services" \
+  --add-data "$root/THIRD-PARTY-NOTICES.txt${sep}." \
   --collect-submodules app --collect-submodules uvicorn --hidden-import formcel_engine \
   --exclude-module psycopg --exclude-module psycopg_binary --exclude-module chardet \
   "${extra[@]}" \
