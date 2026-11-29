@@ -63,3 +63,15 @@ def test_unknown_links_do_not_reread_every_workbook(client, monkeypatch):
     closed.unlink()
     assert reads == []
 
+
+def test_a_one_sheet_link_takes_values_but_not_formulas(client):
+    wid = _book(client)
+    token = _share(wid, "edit", "sheet")
+    r = client.post(f"/s/{token}/api/edit", json={"sheet": 0, "cells": [[0, 0, "=Sheet2!A1"]]})
+    assert r.status_code == 403
+    r = client.post(f"/s/{token}/api/edit", json={"sheet": 0, "cells": [[0, 0, "42"]]})
+    assert r.status_code == 200
+    whole = _share(wid, "edit", "book")
+    r = client.post(f"/s/{whole}/api/edit", json={"sheet": 0, "cells": [[0, 1, "=A1*2"]]})
+    assert r.status_code == 200
+
