@@ -56,3 +56,107 @@ def test_script_triggers_wait_for_trust(client, monkeypatch):
     gastriggers.spawn(wid, "edit", {})
     time.sleep(0.3)
     assert len(ran) == 1
+
+
+def test_open_scripts_wait_for_trust(client, monkeypatch):
+    wid = _book(client)
+    ran = []
+    monkeypatch.setattr(gastriggers, "matching", lambda auto, kind: [("onOpen", None)])
+    monkeypatch.setattr(gastriggers, "execute", lambda *a, **k: ran.append(a) or {"ok": True})
+    out = client.post(f"/api/workbooks/{wid}/server-scripts/open").json()
+    assert ran == [] and out["ran"] == []
+    trust.put(wid, {"scripts": False})
+    client.post(f"/api/workbooks/{wid}/server-scripts/open")
+    assert ran == []
+    trust.put(wid, {"scripts": True})
+    out = client.post(f"/api/workbooks/{wid}/server-scripts/open").json()
+    assert len(ran) == 1 and out["ran"][0]["fn"] == "onOpen"
+
+
+def _db(tmp_path):
+    import sqlite3
+
+    path = tmp_path / "rows.sqlite"
+    con = sqlite3.connect(path)
+    con.execute("create table t (a text)")
+    con.execute("insert into t values ('one')")
+    con.commit()
+    con.close()
+    return str(path)
+
+
+def test_queries_that_run_by_themselves_read_files_only_after_the_person_allows_it(client, tmp_path):
+    wid = _book(client)
+    q = {"id": "q1", "name": "Rows", "source": {"kind": "sqlite", "path": _db(tmp_path), "sql": "select a from t"}, "steps": [], "target": {"sheet": "Sheet1", "cell": "A1"}, "every": 1}
+    out = client.post("/api/queries/run", json={"query": q, "library": {}, "workbook": wid, "automatic": True}).json()
+    assert out["rows"] == [] and out["blocked"] and out["ask"] == "external"
+    out = client.post("/api/queries/run", json={"query": q, "library": {}, "workbook": wid}).json()
+    assert out["rows"][1] == ["one"]
+    trust.put(wid, {"external": True})
+    out = client.post("/api/queries/run", json={"query": q, "library": {}, "workbook": wid, "automatic": True}).json()
+    assert out["rows"][1] == ["one"] and "blocked" not in out
+
+
+def test_queries_on_this_workbook_run_by_themselves_without_asking(client):
+    wid = _book(client)
+    q = {"id": "q1", "name": "Own", "source": {"kind": "sheet", "workbook": wid, "range": "A1:A1"}, "steps": [], "target": {"sheet": "Sheet1", "cell": "C1"}}
+    out = client.post("/api/queries/run", json={"query": q, "library": {}, "workbook": wid, "automatic": True}).json()
+    assert "blocked" not in out
+
+
+def test_reads_outside_follows_saved_queries_and_merges():
+    from app.services import pquery
+
+    own = {"source": {"kind": "sheet", "workbook": "w1"}}
+    web = {"id": "web", "name": "Web", "source": {"kind": "csv", "url": "https://example.com/a.csv"}}
+    assert not pquery.reads_outside(own, {}, "w1")
+    assert pquery.reads_outside({"source": {"kind": "sheet", "workbook": "w2"}}, {}, "w1")
+    assert not pquery.reads_outside({"source": {"kind": "csv", "text": "a\n1"}}, {}, "w1")
+    assert pquery.reads_outside({"source": {"kind": "query", "query": "Web"}}, {"web": web}, "w1")
+    assert pquery.reads_outside({**own, "steps": [{"op": "merge", "query": "web"}]}, {"web": web}, "w1")
+    assert pquery.reads_outside({**own, "steps": [{"op": "append", "other": {"source": {"kind": "folder", "path": "x"}}}]}, {}, "w1")
+
+
+def test_scheduled_queries_wait_for_trust(client, tmp_path):
+    from app.services import scheduler
+    from app.services.store import store
+
+    wid = _book(client)
+    q = {"id": "sq1", "name": "Rows", "source": {"kind": "sqlite", "path": _db(tmp_path), "sql": "select a from t"}, "steps": [], "target": {"sheet": "Sheet1", "cell": "A1"}, "every": 1}
+    store().set_automation(wid, {**(store().book(wid).auto or {}), "queries": [q]})
+    scheduler._last[(wid, "sq1")] = 0
+    assert (wid, "sq1") not in scheduler.due()
+    trust.put(wid, {"external": True})
+    scheduler._last[(wid, "sq1")] = 0
+    assert (wid, "sq1") in scheduler.due()
+
+
+def test_reads_outside_sees_saved_queries_named_through_parameters(tmp_path):
+    from app.services import pquery
+
+    files = {"id": "files", "name": "Files", "source": {"kind": "sqlite", "path": _db(tmp_path), "sql": "select a from t"}}
+    q = {"params": [{"name": "src", "value": "Files"}], "source": {"kind": "query", "query": "{{src}}"}, "steps": []}
+    assert pquery.reads_outside(q, {"files": files}, "w1")
+    merged = {"params": [{"name": "src", "value": "Files"}], "source": {"kind": "sheet", "workbook": "w1"}, "steps": [{"op": "merge", "query": "{{src}}"}]}
+    assert pquery.reads_outside(merged, {"files": files}, "w1")
+
+
+def test_reads_outside_counts_a_query_it_cannot_follow_as_outside():
+    from app.services import pquery
+
+    assert pquery.reads_outside({"source": {"kind": "query", "query": "Missing"}}, {}, "w1")
+    assert pquery.reads_outside({"source": {"kind": "query", "query": ["x"]}}, {}, "w1")
+    assert pquery.reads_outside({"source": {"kind": "sheet", "workbook": "w1"}, "steps": [{"op": "append", "query": {"a": 1}}]}, {}, "w1")
+
+
+def test_one_malformed_scheduled_query_does_not_stop_the_others(client):
+    from app.services import scheduler
+    from app.services.store import store
+
+    bad = _book(client)
+    store().set_automation(bad, {**(store().book(bad).auto or {}), "queries": [{"id": "b1", "name": "Bad", "source": {"kind": "query", "query": ["x"]}, "steps": [], "every": 1}]})
+    good = _book(client)
+    q = {"id": "g1", "name": "Own", "source": {"kind": "sheet", "workbook": good, "range": "A1:A1"}, "steps": [], "target": {"sheet": "Sheet1", "cell": "C1"}, "every": 1}
+    store().set_automation(good, {**(store().book(good).auto or {}), "queries": [q]})
+    scheduler._last[(good, "g1")] = 0
+    assert (good, "g1") in scheduler.due()

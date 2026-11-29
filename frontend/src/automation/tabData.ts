@@ -2,6 +2,7 @@ import { engine } from '../engine';
 import { callCommand } from '../ui/commands';
 import { colName, parseRef } from '../grid/a1';
 import { api, el, esc, setText } from './dom';
+import { askExternal } from './external';
 import { uid, type Env, type Query, type Step } from './model';
 import { PictureImport } from './picture';
 import { findTable, needsResize, resizedLine } from './tableFit';
@@ -9,6 +10,8 @@ import { findTable, needsResize, resizedLine } from './tableFit';
 interface QueryResult {
   columns: string[];
   rows: string[][];
+  ask?: string;
+  blocked?: string;
 }
 
 interface Graph {
@@ -237,7 +240,7 @@ export class DataTab {
   }
 
   openOnOpen(): void {
-    for (const q of this.env.auto.queries) if (q.onOpen) void this.apply(q);
+    for (const q of this.env.auto.queries) if (q.onOpen) void this.apply(q, true);
   }
 
   private paintSaved(): void {
@@ -486,7 +489,7 @@ export class DataTab {
     return q;
   }
 
-  private async runQuery(q: Query, upto?: number): Promise<QueryResult> {
+  private async runQuery(q: Query, upto?: number, automatic = false): Promise<QueryResult> {
     const wire = { ...q, steps: (upto === undefined ? q.steps : q.steps.slice(0, upto)).map((s) => {
       const out: Step = { ...s };
       for (const k of LISTS) if (typeof s[k] === 'string') out[k] = (s[k] as string).split(',').map((x) => x.trim()).filter(Boolean);
@@ -496,7 +499,7 @@ export class DataTab {
     const library: Record<string, Query> = {};
     for (const x of this.env.auto.queries) library[x.id] = x.id === q.id ? wire : x;
     for (const k of Object.keys(library)) library[k] = await this.withParams(library[k]);
-    return api<QueryResult>('POST', '/api/queries/run', { query: await this.withParams(wire), fresh: true, library });
+    return api<QueryResult>('POST', '/api/queries/run', { query: await this.withParams(wire), fresh: true, library, workbook: this.env.id(), automatic });
   }
 
   private async withParams(q: Query): Promise<Query> {
@@ -700,12 +703,17 @@ export class DataTab {
     }
   }
 
-  async apply(q: Query): Promise<boolean> {
+  async apply(q: Query, automatic = false): Promise<boolean> {
     const book = this.env.book();
     if (book < 0) return false;
     setText(this.msg, `Running ${q.name}`);
     try {
-      const res = await this.runQuery(q);
+      let res = await this.runQuery(q, undefined, automatic);
+      if (res.blocked && res.ask === 'external' && (await askExternal(this.env.id()))) res = await this.runQuery(q, undefined, automatic);
+      if (res.blocked) {
+        setText(this.msg, `${q.name}: ${res.blocked}`);
+        return false;
+      }
       let sheets = this.env.sheets();
       let i = sheets.indexOf(q.target.sheet);
       if (i < 0) i = await this.env.addSheet(q.target.sheet);
@@ -778,7 +786,7 @@ export class DataTab {
     for (const q of this.env.auto.queries) {
       if (q.every > 0 && now - (q.refreshed ?? 0) >= q.every * 60) {
         q.refreshed = now;
-        void this.apply(q);
+        void this.apply(q, true);
       }
     }
   }

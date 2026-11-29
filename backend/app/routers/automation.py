@@ -70,10 +70,14 @@ class QueryRunIn(BaseModel):
     query: dict
     fresh: bool = True
     library: dict = Field(default_factory=dict)
+    workbook: str | None = Field(default=None, max_length=64)
+    automatic: bool = False
 
 
 @router.post("/queries/run")
 def run_query(body: QueryRunIn) -> dict:
+    if body.automatic and pquery.reads_outside(body.query, body.library, body.workbook or "") and not trust.external(body.workbook):
+        return {"columns": [], "rows": [], "ask": "external" if body.workbook and body.workbook in trust.wanting else "", "blocked": trust.BLOCKED}
     try:
         return pquery.run(body.query, books, body.fresh, body.library)
     except (pquery.QueryError, webdata.FetchError, ValueError, KeyError, FileNotFoundError) as e:

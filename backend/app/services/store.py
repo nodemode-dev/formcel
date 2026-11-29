@@ -118,6 +118,7 @@ class Store:
         self.versions = cb.Versions(root)
         self.hub = cb.Hub()
         self.share_index: dict[str, str] = {}
+        self.share_files: dict[str, tuple[int, frozenset]] = {}
         self.flushed: dict[str, float] = {}
 
     def path(self, wid: str, trashed: bool = False) -> Path:
@@ -284,7 +285,7 @@ class Store:
             target = self.template_path(f"my-{tid}")
             target.parent.mkdir(parents=True, exist_ok=True)
             doc = self._read(self.path(wid))
-            doc.update({"title": name[:120], "templateDescription": description[:300], "templateName": name[:120]})
+            doc.update({"title": name[:120], "templateDescription": description[:300], "templateName": name[:120], "collab": cb.for_copy(doc.get("collab"))})
             with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as z:
                 z.writestr("mimetype", "application/vnd.formcel+zip")
                 z.writestr("workbook.json", json.dumps(doc, ensure_ascii=False, separators=(",", ":")))
@@ -312,7 +313,7 @@ class Store:
         doc = self._read(self.template_path(tid))
         stamp = now()
         wid = uuid.uuid4().hex[:12]
-        doc.update({"id": wid, "title": (title or doc.get("templateName") or doc["title"])[:120], "created": stamp, "modified": stamp, "template": None})
+        doc.update({"id": wid, "title": (title or doc.get("templateName") or doc["title"])[:120], "created": stamp, "modified": stamp, "template": None, "collab": cb.for_copy(doc.get("collab"))})
         target = self.path(wid)
         with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as z:
             z.writestr("mimetype", "application/vnd.formcel+zip")
@@ -828,12 +829,14 @@ class Store:
         src = self.versions.path(wid, vid)
         with b.lock:
             self._write(b)
+            shares = dict(b.collab["shares"])
             self.versions.snapshot(wid, self.path(wid), name="Before restore", user=user, force=True, why="before restore")
             shutil.copyfile(src, self.path(wid))
             with self.guard:
                 self.open.pop(wid, None)
             b = self._load(wid)
             with b.lock:
+                b.collab = {**b.collab, "shares": shares}
                 b.modified = now()
                 self._write(b)
                 made = self.versions.snapshot(wid, self.path(wid), name=f"Restored from {self.versions.find(wid, vid)['time']}", user=user, force=True, why="restore")
@@ -891,6 +894,15 @@ class Store:
             return {"token": t, **s}
         return self.collab_edit(wid, run, event="shares")
 
+    def _disk_shares(self, p: Path) -> frozenset:
+        stamp = p.stat().st_mtime_ns
+        hit = self.share_files.get(p.stem)
+        if hit and hit[0] == stamp:
+            return hit[1]
+        tokens = frozenset((self._read(p).get("collab") or {}).get("shares", {}))
+        self.share_files[p.stem] = (stamp, tokens)
+        return tokens
+
     def find_share(self, t: str) -> tuple[str, Book, dict] | None:
         wid = self.share_index.get(t)
         order = [self.dir / f"{wid}.fcel"] if wid else []
@@ -898,13 +910,15 @@ class Store:
         for p in order:
             try:
                 b = self.open.get(p.stem)
-                shares = b.collab["shares"] if b else (self._read(p).get("collab") or {}).get("shares", {})
+                shares = b.collab["shares"] if b else self._disk_shares(p)
                 if t not in shares:
                     continue
                 b = self._load(p.stem)
             except (OSError, ValueError, KeyError, zipfile.BadZipFile):
                 continue
-            s = b.collab["shares"][t]
+            s = b.collab["shares"].get(t)
+            if s is None or s.get("wid", p.stem) != p.stem:
+                continue
             if s["revoked"]:
                 return None
             if s.get("expires") and (cb.when_of(s["expires"]) or datetime.now(timezone.utc)) < datetime.now(timezone.utc):

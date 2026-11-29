@@ -131,6 +131,8 @@ def cell(token: str, sheet: int, row: int, col: int) -> dict:
 def edit(token: str, body: GuestEdit) -> dict:
     wid, b, s = grant(token, "edit")
     i = reach(s, body.sheet, b)
+    if s.get("scope", "sheet") != "book" and any(str(v).lstrip().startswith("=") and len(str(v).lstrip()) > 1 for _, _, v in body.cells):
+        raise HTTPException(403, "This link covers one sheet, so it takes values only, not formulas.")
     try:
         return store().edit(wid, i, body.cells, name_of(body.user), body.client or None)
     except PermissionError as e:
