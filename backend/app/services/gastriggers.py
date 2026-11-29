@@ -194,7 +194,7 @@ def opened(wid: str) -> dict:
 
     b = store().book(wid)
     with b.lock:
-        todo = matching(b.auto or {}, "open")
+        todo = matching(b.auto or {}, "open") if trust.allows(wid, "scripts") else []
     ran = []
     for fn, tid in todo:
         res = execute(wid, fn, "open", {"type": "open"}, tid)

@@ -56,3 +56,19 @@ def test_script_triggers_wait_for_trust(client, monkeypatch):
     gastriggers.spawn(wid, "edit", {})
     time.sleep(0.3)
     assert len(ran) == 1
+
+
+def test_open_scripts_wait_for_trust(client, monkeypatch):
+    wid = _book(client)
+    ran = []
+    monkeypatch.setattr(gastriggers, "matching", lambda auto, kind: [("onOpen", None)])
+    monkeypatch.setattr(gastriggers, "execute", lambda *a, **k: ran.append(a) or {"ok": True})
+    out = client.post(f"/api/workbooks/{wid}/server-scripts/open").json()
+    assert ran == [] and out["ran"] == []
+    trust.put(wid, {"scripts": False})
+    client.post(f"/api/workbooks/{wid}/server-scripts/open")
+    assert ran == []
+    trust.put(wid, {"scripts": True})
+    out = client.post(f"/api/workbooks/{wid}/server-scripts/open").json()
+    assert len(ran) == 1 and out["ran"][0]["fn"] == "onOpen"
+
