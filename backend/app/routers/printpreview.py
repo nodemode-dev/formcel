@@ -7,6 +7,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
+from ..services import collab as cb
 from ..services.store import FORMAT, now, store
 
 router = APIRouter(prefix="/api")
@@ -22,7 +23,7 @@ def rewrite(source: zipfile.ZipFile, title: str | None) -> dict:
         raise ValueError("not a FormCel workbook")
     wid = uuid.uuid4().hex[:12]
     stamp = now()
-    doc.update({"id": wid, "title": (title or f"{doc.get('title', 'Workbook')} copy")[:120], "created": stamp, "modified": stamp})
+    doc.update({"id": wid, "title": (title or f"{doc.get('title', 'Workbook')} copy")[:120], "created": stamp, "modified": stamp, "collab": cb.for_copy(doc.get("collab"))})
     target = store().path(wid)
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as out:
         out.writestr("mimetype", "application/vnd.formcel+zip")

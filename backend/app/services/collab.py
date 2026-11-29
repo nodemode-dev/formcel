@@ -41,6 +41,11 @@ def fit(c: dict | None) -> dict:
     return out
 
 
+def for_copy(c: dict | None) -> dict:
+    kept = fit(c)
+    return {**empty(), "notes": kept["notes"], "threads": kept["threads"], "chips": kept["chips"]}
+
+
 def key(sheet: int, row: int, col: int) -> str:
     return f"{sheet}:{row}:{col}"
 
