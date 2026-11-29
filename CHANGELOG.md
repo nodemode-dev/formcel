@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.48.1 · 2026-11-29
+
+Fixes: workbooks ask before they reach outside themselves on their own, share links stay with the workbook that made them, and agent programs on Windows start more often.
+
+- Saved queries that refresh when a workbook opens or on a schedule now read files, folders, databases, web addresses or other workbooks only after you allow that workbook to read files and web pages, the same question formulas already ask. Refreshing a query by hand is unchanged.
+- A workbook's onOpen function and open triggers run only in a workbook you have allowed to run scripts, as edit, change and time triggers already did.
+- A duplicated or imported workbook, a personal template and a workbook made from one start without the original's share links, edit history, chat, notifications, watches and access log. Notes, comment threads and cell chips are kept. A share link opens only the workbook it was made for.
+- Restoring an older version keeps the workbook's current share links, so a link you revoked stays revoked.
+- A share link for one sheet takes values, not formulas. Links for the whole workbook still take formulas.
+- The version history index is written whole, so an engine that stops while saving it leaves the previous index as it was.
+- One saved query that cannot be read no longer stops scheduled refreshes for other workbooks.
+- Windows: Claude Code, Codex, Cursor and Antigravity installed through a package manager start directly, without the command interpreter. When FormCel has to use the command interpreter and refuses a word, it names the characters it could not pass and suggests passing long text through a file or standard input.
+- Nothing in this release has run on Windows yet. Its engine and window were checked on macOS, and the desktop app was not built.
+
 ## 0.48.0 · 2026-11-20
 
 FormCel takes the family's look from FormVis, and the browser demo is current again.
