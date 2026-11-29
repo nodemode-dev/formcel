@@ -62,10 +62,24 @@ def test_the_command_interpreter_is_not_given_words_it_would_read_as_more_than_t
         agent_lookup.start_argv([str(shim), word], {"COMSPEC": "cmd.exe"}, "win32")
 
 
-def test_quoted_words_and_plain_words_still_reach_the_command_interpreter(tmp_path):
-    shim = write(tmp_path / "odd.cmd", ODD_SHIM)
-    words = [str(shim), "--version", "fix a & b (now)", ""]
+@pytest.mark.parametrize("word", ["fix a & b (now)", "a | b", "say ^ hi", "wow !", "two > one"])
+def test_a_word_with_a_space_is_still_refused_when_it_carries_a_special_character(tmp_path, word):
+    shim = write(tmp_path / "my tools" / "odd.cmd", ODD_SHIM)
+    with pytest.raises(agent_lookup.UnsafeCommand):
+        agent_lookup.start_argv([str(shim), word], {"COMSPEC": "cmd.exe"}, "win32")
+
+
+def test_plain_words_still_reach_the_command_interpreter(tmp_path):
+    shim = write(tmp_path / "my tools" / "odd.cmd", ODD_SHIM)
+    words = [str(shim), "--version", "fix the totals", "", "a=b,c;d"]
     assert agent_lookup.start_argv(words, {"COMSPEC": "cmd.exe"}, "win32") == ["cmd.exe", "/c", *words]
+
+
+@pytest.mark.parametrize("ending", [".cmd.", ".CMD", ".bat . ", ".Bat.."])
+def test_a_shim_name_with_trailing_dots_or_spaces_is_still_a_shim(tmp_path, ending):
+    shim = write(tmp_path / f"odd{ending}", ODD_SHIM)
+    with pytest.raises(agent_lookup.UnsafeCommand):
+        agent_lookup.start_argv([str(shim), "a&b"], {"COMSPEC": "cmd.exe"}, "win32")
 
 
 def test_a_refused_command_is_a_start_error_so_a_check_reports_it_broken(tmp_path):

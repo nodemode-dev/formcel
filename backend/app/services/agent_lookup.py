@@ -45,8 +45,7 @@ WINDOWS_ENDINGS = (".exe", ".cmd", ".bat")
 MARK = "__FORM_AGENT_LOOKUP__"
 HOW = {"setting": "your setting", "override": "the development override", "path": "the engine's PATH", "folder": "a known install folder", "shell": "your shell's PATH"}
 RETRY_SECONDS = 60.0
-CMD_ALWAYS_REFUSED = re.compile(r'[\x00-\x1f\x7f%"]')
-CMD_SPECIAL = re.compile(r"[&|<>^()!]")
+CMD_REFUSED = re.compile(r'[\x00-\x1f\x7f%"&|<>^()!]')
 SHIM_TARGET = re.compile(r'"%(?:~dp0|dp0%)\\?([^"%]+)"', re.I)
 SHIM_LIMIT = 65536
 
@@ -391,12 +390,16 @@ def shim_target(shim: str, env: dict | None = None) -> list[str] | None:
     return [node, target] if node else None
 
 
+def batch_file(path: str) -> bool:
+    return path.rstrip(". ").lower().endswith((".cmd", ".bat"))
+
+
 def cmd_words(words: list[str]) -> list[str]:
-    """The words for the command interpreter, refused when one carries a control character, a percent sign or a quote, or
-    a character the interpreter treats specially in a word that will not be quoted (only words with a space or tab are)."""
+    """The words for the command interpreter, refused when one carries a control character, a percent sign, a quote or a
+    character the interpreter treats specially. Quoting does not protect them: when the first word is quoted, /c can take
+    away the outer quotes of the whole line."""
     for word in words:
-        quoted = not word or " " in word or "\t" in word
-        if CMD_ALWAYS_REFUSED.search(word) or (not quoted and CMD_SPECIAL.search(word)):
+        if CMD_REFUSED.search(word):
             raise UnsafeCommand(f"This command cannot be passed safely to the Windows command interpreter: {word[:80]!r}")
     return words
 
@@ -409,7 +412,7 @@ def start_argv(cmd: list, env: dict | None = None, platform: str | None = None) 
     words = [str(c) for c in cmd]
     env = os.environ if env is None else env
     if windows(platform):
-        if not words[0].lower().endswith((".cmd", ".bat")):
+        if not batch_file(words[0]):
             return words
         direct = shim_target(words[0], env)
         return [*direct, *words[1:]] if direct else [env.get("COMSPEC") or "cmd.exe", "/c", *cmd_words(words)]
