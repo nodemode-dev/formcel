@@ -354,14 +354,26 @@ def step(t: Table, s: dict, ctx=None) -> Table:
 
 
 def reads_outside(q: dict, library: dict | None, wid: str, depth: int = 0) -> bool:
+    try:
+        return _reads_outside(q, library if isinstance(library, dict) else {}, wid, depth)
+    except Exception:
+        return True
+
+
+def _reads_outside(q: dict, library: dict, wid: str, depth: int) -> bool:
+    from . import qparams
+
     if not isinstance(q, dict):
         return False
     if depth > 8:
         return True
-    library = library or {}
+    q = qparams.apply(q)
 
-    def named(ref) -> dict | None:
-        return library.get(ref) or next((v for v in library.values() if isinstance(v, dict) and v.get("name") == ref), None)
+    def named(ref) -> dict:
+        hit = library.get(ref) or next((v for v in library.values() if isinstance(v, dict) and v.get("name") == ref), None)
+        if not isinstance(hit, dict):
+            raise KeyError(ref)
+        return hit
 
     src = q.get("source") or {}
     kind = src.get("kind", "") if isinstance(src, dict) else ""
@@ -369,7 +381,7 @@ def reads_outside(q: dict, library: dict | None, wid: str, depth: int = 0) -> bo
         if src.get("workbook") not in (None, "", wid):
             return True
     elif kind == "query":
-        if reads_outside(named(src.get("query")) or {}, library, wid, depth + 1):
+        if _reads_outside(named(src.get("query")), library, wid, depth + 1):
             return True
     elif kind in ("csv", "text", "json"):
         if src.get("url"):
@@ -379,9 +391,9 @@ def reads_outside(q: dict, library: dict | None, wid: str, depth: int = 0) -> bo
     for s in q.get("steps") or []:
         if not isinstance(s, dict):
             continue
-        if s.get("query") and reads_outside(named(s["query"]) or {}, library, wid, depth + 1):
+        if s.get("query") and _reads_outside(named(s["query"]), library, wid, depth + 1):
             return True
-        if isinstance(s.get("other"), dict) and reads_outside(s["other"], library, wid, depth + 1):
+        if isinstance(s.get("other"), dict) and _reads_outside(s["other"], library, wid, depth + 1):
             return True
     return False
 

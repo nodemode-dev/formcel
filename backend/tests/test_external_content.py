@@ -129,3 +129,34 @@ def test_scheduled_queries_wait_for_trust(client, tmp_path):
     trust.put(wid, {"external": True})
     scheduler._last[(wid, "sq1")] = 0
     assert (wid, "sq1") in scheduler.due()
+
+
+def test_reads_outside_sees_saved_queries_named_through_parameters(tmp_path):
+    from app.services import pquery
+
+    files = {"id": "files", "name": "Files", "source": {"kind": "sqlite", "path": _db(tmp_path), "sql": "select a from t"}}
+    q = {"params": [{"name": "src", "value": "Files"}], "source": {"kind": "query", "query": "{{src}}"}, "steps": []}
+    assert pquery.reads_outside(q, {"files": files}, "w1")
+    merged = {"params": [{"name": "src", "value": "Files"}], "source": {"kind": "sheet", "workbook": "w1"}, "steps": [{"op": "merge", "query": "{{src}}"}]}
+    assert pquery.reads_outside(merged, {"files": files}, "w1")
+
+
+def test_reads_outside_counts_a_query_it_cannot_follow_as_outside():
+    from app.services import pquery
+
+    assert pquery.reads_outside({"source": {"kind": "query", "query": "Missing"}}, {}, "w1")
+    assert pquery.reads_outside({"source": {"kind": "query", "query": ["x"]}}, {}, "w1")
+    assert pquery.reads_outside({"source": {"kind": "sheet", "workbook": "w1"}, "steps": [{"op": "append", "query": {"a": 1}}]}, {}, "w1")
+
+
+def test_one_malformed_scheduled_query_does_not_stop_the_others(client):
+    from app.services import scheduler
+    from app.services.store import store
+
+    bad = _book(client)
+    store().set_automation(bad, {**(store().book(bad).auto or {}), "queries": [{"id": "b1", "name": "Bad", "source": {"kind": "query", "query": ["x"]}, "steps": [], "every": 1}]})
+    good = _book(client)
+    q = {"id": "g1", "name": "Own", "source": {"kind": "sheet", "workbook": good, "range": "A1:A1"}, "steps": [], "target": {"sheet": "Sheet1", "cell": "C1"}, "every": 1}
+    store().set_automation(good, {**(store().book(good).auto or {}), "queries": [q]})
+    scheduler._last[(good, "g1")] = 0
+    assert (good, "g1") in scheduler.due()
