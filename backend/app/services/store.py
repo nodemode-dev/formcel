@@ -829,12 +829,14 @@ class Store:
         src = self.versions.path(wid, vid)
         with b.lock:
             self._write(b)
+            shares = dict(b.collab["shares"])
             self.versions.snapshot(wid, self.path(wid), name="Before restore", user=user, force=True, why="before restore")
             shutil.copyfile(src, self.path(wid))
             with self.guard:
                 self.open.pop(wid, None)
             b = self._load(wid)
             with b.lock:
+                b.collab = {**b.collab, "shares": shares}
                 b.modified = now()
                 self._write(b)
                 made = self.versions.snapshot(wid, self.path(wid), name=f"Restored from {self.versions.find(wid, vid)['time']}", user=user, force=True, why="restore")

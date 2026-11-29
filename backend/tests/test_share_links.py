@@ -86,3 +86,13 @@ def test_the_version_index_is_replaced_whole(tmp_path, monkeypatch):
     v._save("w1", [{"id": "a"}, {"id": "b"}])
     assert seen and seen[0][1].endswith("index.json") and seen[0][0] != seen[0][1]
     assert [x["id"] for x in v.index("w1")] == ["a", "b"]
+
+
+def test_restoring_an_older_version_keeps_a_revoked_link_revoked(client):
+    wid = _book(client)
+    token = _share(wid)
+    made = store().versions.snapshot(wid, store().path(wid), force=True)
+    store().revoke_share(wid, token)
+    store().restore_version(wid, made["id"], "Owner")
+    assert store().find_share(token) is None
+    assert store().book(wid).collab["shares"][token]["revoked"] is True
