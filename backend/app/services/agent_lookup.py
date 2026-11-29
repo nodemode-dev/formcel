@@ -396,11 +396,13 @@ def batch_file(path: str) -> bool:
 
 def cmd_words(words: list[str]) -> list[str]:
     """The words for the command interpreter, refused when one carries a control character, a percent sign, a quote or a
-    character the interpreter treats specially. Quoting does not protect them: when the first word is quoted, /c can take
-    away the outer quotes of the whole line."""
+    character the interpreter treats specially, with or without spaces. Quoting does not protect them: the shim reads its
+    words again, and when the first word is quoted, /c can take away the outer quotes of the whole line."""
     for word in words:
         if CMD_REFUSED.search(word):
-            raise UnsafeCommand(f"This command cannot be passed safely to the Windows command interpreter: {word[:80]!r}")
+            raise UnsafeCommand(f"This command cannot be passed safely to the Windows command interpreter: {word[:80]!r} carries a character it "
+                                "treats specially (& | < > ^ ( ) ! % \" or a control character). Pass long text through stdin or a file "
+                                "if the program supports it, or install the program so it can be started without its .cmd shim.")
     return words
 
 

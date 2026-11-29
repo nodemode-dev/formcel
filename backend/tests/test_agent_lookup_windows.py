@@ -55,7 +55,7 @@ def test_a_shim_that_names_a_program_runs_that_program(tmp_path):
     assert agent_lookup.start_argv([str(shim), "x"], {}, "win32") == [str(exe), "x"]
 
 
-@pytest.mark.parametrize("word", ["line\nbreak", "tab\there\x07", "100%", "%PATH%", 'say "hi"', "a&b", "a|b", "a>b", "a<b", "a^b", "(a)", "a!b"])
+@pytest.mark.parametrize("word", ["line\nbreak", "tab\there\x07", "100%", "%PATH%", 'say "hi"', "a&b", "a|b", "a>b", "a<b", "a^b", "(a)", "a!b", "nul\x00", "del\x7f", "a)b"])
 def test_the_command_interpreter_is_not_given_words_it_would_read_as_more_than_text(tmp_path, word):
     shim = write(tmp_path / "odd.cmd", ODD_SHIM)
     with pytest.raises(agent_lookup.UnsafeCommand):
@@ -67,6 +67,29 @@ def test_a_word_with_a_space_is_still_refused_when_it_carries_a_special_characte
     shim = write(tmp_path / "my tools" / "odd.cmd", ODD_SHIM)
     with pytest.raises(agent_lookup.UnsafeCommand):
         agent_lookup.start_argv([str(shim), word], {"COMSPEC": "cmd.exe"}, "win32")
+
+
+def test_a_refusal_names_the_characters_and_suggests_stdin_or_a_file(tmp_path):
+    shim = write(tmp_path / "odd.cmd", ODD_SHIM)
+    with pytest.raises(agent_lookup.UnsafeCommand) as refused:
+        agent_lookup.start_argv([str(shim), "--", "a long prompt & more"], {"COMSPEC": "cmd.exe"}, "win32")
+    message = str(refused.value)
+    assert "stdin or a file" in message and "& | < > ^ ( ) ! %" in message
+
+
+def test_the_shim_path_itself_is_checked_too(tmp_path):
+    shim = write(tmp_path / "100%" / "odd.cmd", ODD_SHIM)
+    with pytest.raises(agent_lookup.UnsafeCommand):
+        agent_lookup.start_argv([str(shim), "--version"], {"COMSPEC": "cmd.exe"}, "win32")
+
+
+def test_an_npm_shim_never_goes_through_the_command_interpreter_whatever_the_words(tmp_path):
+    shim = write(tmp_path / "npm" / "codex.cmd", NPM_SHIM)
+    write(tmp_path / "npm" / "node.exe")
+    write(tmp_path / "npm" / "node_modules" / "@openai" / "codex" / "bin" / "codex.js")
+    words = ["%PATH%", 'say "hi"', "a|b", "x\ny", "(a) ^ !b"]
+    argv = agent_lookup.start_argv([str(shim), *words], {"COMSPEC": "cmd.exe", "PATH": ""}, "win32")
+    assert "cmd.exe" not in argv and "/c" not in argv and argv[2:] == words
 
 
 def test_plain_words_still_reach_the_command_interpreter(tmp_path):
