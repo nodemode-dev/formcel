@@ -72,3 +72,60 @@ def test_open_scripts_wait_for_trust(client, monkeypatch):
     out = client.post(f"/api/workbooks/{wid}/server-scripts/open").json()
     assert len(ran) == 1 and out["ran"][0]["fn"] == "onOpen"
 
+
+def _db(tmp_path):
+    import sqlite3
+
+    path = tmp_path / "rows.sqlite"
+    con = sqlite3.connect(path)
+    con.execute("create table t (a text)")
+    con.execute("insert into t values ('one')")
+    con.commit()
+    con.close()
+    return str(path)
+
+
+def test_queries_that_run_by_themselves_read_files_only_after_the_person_allows_it(client, tmp_path):
+    wid = _book(client)
+    q = {"id": "q1", "name": "Rows", "source": {"kind": "sqlite", "path": _db(tmp_path), "sql": "select a from t"}, "steps": [], "target": {"sheet": "Sheet1", "cell": "A1"}, "every": 1}
+    out = client.post("/api/queries/run", json={"query": q, "library": {}, "workbook": wid, "automatic": True}).json()
+    assert out["rows"] == [] and out["blocked"] and out["ask"] == "external"
+    out = client.post("/api/queries/run", json={"query": q, "library": {}, "workbook": wid}).json()
+    assert out["rows"][1] == ["one"]
+    trust.put(wid, {"external": True})
+    out = client.post("/api/queries/run", json={"query": q, "library": {}, "workbook": wid, "automatic": True}).json()
+    assert out["rows"][1] == ["one"] and "blocked" not in out
+
+
+def test_queries_on_this_workbook_run_by_themselves_without_asking(client):
+    wid = _book(client)
+    q = {"id": "q1", "name": "Own", "source": {"kind": "sheet", "workbook": wid, "range": "A1:A1"}, "steps": [], "target": {"sheet": "Sheet1", "cell": "C1"}}
+    out = client.post("/api/queries/run", json={"query": q, "library": {}, "workbook": wid, "automatic": True}).json()
+    assert "blocked" not in out
+
+
+def test_reads_outside_follows_saved_queries_and_merges():
+    from app.services import pquery
+
+    own = {"source": {"kind": "sheet", "workbook": "w1"}}
+    web = {"id": "web", "name": "Web", "source": {"kind": "csv", "url": "https://example.com/a.csv"}}
+    assert not pquery.reads_outside(own, {}, "w1")
+    assert pquery.reads_outside({"source": {"kind": "sheet", "workbook": "w2"}}, {}, "w1")
+    assert not pquery.reads_outside({"source": {"kind": "csv", "text": "a\n1"}}, {}, "w1")
+    assert pquery.reads_outside({"source": {"kind": "query", "query": "Web"}}, {"web": web}, "w1")
+    assert pquery.reads_outside({**own, "steps": [{"op": "merge", "query": "web"}]}, {"web": web}, "w1")
+    assert pquery.reads_outside({**own, "steps": [{"op": "append", "other": {"source": {"kind": "folder", "path": "x"}}}]}, {}, "w1")
+
+
+def test_scheduled_queries_wait_for_trust(client, tmp_path):
+    from app.services import scheduler
+    from app.services.store import store
+
+    wid = _book(client)
+    q = {"id": "sq1", "name": "Rows", "source": {"kind": "sqlite", "path": _db(tmp_path), "sql": "select a from t"}, "steps": [], "target": {"sheet": "Sheet1", "cell": "A1"}, "every": 1}
+    store().set_automation(wid, {**(store().book(wid).auto or {}), "queries": [q]})
+    scheduler._last[(wid, "sq1")] = 0
+    assert (wid, "sq1") not in scheduler.due()
+    trust.put(wid, {"external": True})
+    scheduler._last[(wid, "sq1")] = 0
+    assert (wid, "sq1") in scheduler.due()

@@ -3,7 +3,7 @@ import re
 import time
 from datetime import datetime
 
-from . import gastriggers, pquery, qtable, ranges
+from . import gastriggers, pquery, qtable, ranges, trust
 from .store import store
 
 TICK = 15
@@ -60,7 +60,10 @@ def due() -> list[tuple[str, str]]:
             auto = store()._automation(p)
         except Exception:
             continue
+        library = {x["id"]: x for x in (auto.get("queries") or []) if isinstance(x, dict) and x.get("id")}
         for q in auto.get("queries") or []:
+            if pquery.reads_outside(q, library, p.stem) and not trust.external(p.stem):
+                continue
             daily = str(q.get("daily") or "")
             if q.get("id") and re.fullmatch(r"\d{1,2}:\d{2}", daily):
                 k = (p.stem, q["id"])

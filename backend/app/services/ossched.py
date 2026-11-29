@@ -312,7 +312,7 @@ def engine_alive() -> bool:
 
 def main() -> int:
     from .. import config
-    from . import pquery, qgraph, scheduler, webdata
+    from . import pquery, qgraph, scheduler, trust, webdata
     from .store import store
 
     config.ensure_data_dir()
@@ -356,6 +356,9 @@ def main() -> int:
             continue
         for qid in order:
             name = library[qid].get("name") or qid
+            if pquery.reads_outside(library[qid], library, p.stem) and not trust.external(p.stem):
+                say(f"{p.stem}: {name} skipped: this workbook is not allowed to read files or web pages yet")
+                continue
             try:
                 r = scheduler.refresh(p.stem, qid)
                 total += 1

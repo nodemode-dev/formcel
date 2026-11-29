@@ -353,6 +353,39 @@ def step(t: Table, s: dict, ctx=None) -> Table:
     return pqx.step(t, s, ctx or pqx.Ctx(None, False))
 
 
+def reads_outside(q: dict, library: dict | None, wid: str, depth: int = 0) -> bool:
+    if not isinstance(q, dict):
+        return False
+    if depth > 8:
+        return True
+    library = library or {}
+
+    def named(ref) -> dict | None:
+        return library.get(ref) or next((v for v in library.values() if isinstance(v, dict) and v.get("name") == ref), None)
+
+    src = q.get("source") or {}
+    kind = src.get("kind", "") if isinstance(src, dict) else ""
+    if kind == "sheet":
+        if src.get("workbook") not in (None, "", wid):
+            return True
+    elif kind == "query":
+        if reads_outside(named(src.get("query")) or {}, library, wid, depth + 1):
+            return True
+    elif kind in ("csv", "text", "json"):
+        if src.get("url"):
+            return True
+    elif kind:
+        return True
+    for s in q.get("steps") or []:
+        if not isinstance(s, dict):
+            continue
+        if s.get("query") and reads_outside(named(s["query"]) or {}, library, wid, depth + 1):
+            return True
+        if isinstance(s.get("other"), dict) and reads_outside(s["other"], library, wid, depth + 1):
+            return True
+    return False
+
+
 def run(q: dict, books, fresh: bool = False, library: dict | None = None) -> dict:
     from . import pqx, qparams
 
