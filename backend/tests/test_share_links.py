@@ -75,3 +75,14 @@ def test_a_one_sheet_link_takes_values_but_not_formulas(client):
     r = client.post(f"/s/{whole}/api/edit", json={"sheet": 0, "cells": [[0, 1, "=A1*2"]]})
     assert r.status_code == 200
 
+
+def test_the_version_index_is_replaced_whole(tmp_path, monkeypatch):
+    v = cb.Versions(tmp_path)
+    v.folder("w1").mkdir(parents=True)
+    v._save("w1", [{"id": "a"}])
+    seen = []
+    real = cb.os.replace
+    monkeypatch.setattr(cb.os, "replace", lambda a, b: seen.append((str(a), str(b))) or real(a, b))
+    v._save("w1", [{"id": "a"}, {"id": "b"}])
+    assert seen and seen[0][1].endswith("index.json") and seen[0][0] != seen[0][1]
+    assert [x["id"] for x in v.index("w1")] == ["a", "b"]

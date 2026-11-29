@@ -3,6 +3,7 @@ import csv
 import html
 import io
 import json
+import os
 import re
 import secrets
 import shutil
@@ -349,7 +350,9 @@ class Versions:
 
     def _save(self, wid: str, items: list[dict]) -> None:
         p = self.folder(wid) / "index.json"
-        p.write_text(json.dumps(items, ensure_ascii=False), "utf-8")
+        tmp = p.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(items, ensure_ascii=False), "utf-8")
+        os.replace(tmp, p)
 
     def snapshot(self, wid: str, source: Path, name: str = "", user: str = "", force: bool = False, why: str = "autosave") -> dict | None:
         with self.guard:
