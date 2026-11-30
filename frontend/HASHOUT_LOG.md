@@ -1102,3 +1102,41 @@ FORM-MENU-OVERLAP-FIX 1.2.0 section 3a (FormVis 2.8.4). The card no longer scrol
 ```
 
 The inline `max-height` stays on the card. Nothing outside menubar.ts reads the card's children or its `scrollTop` (searched src, tests and backend tests).
+
+### Right-click and other point-anchored menus: floor, cap and hint
+- refers-to: src/ui/menu-fit.ts :: `barFloor`; src/ui/menubar.ts :: `ContextMenu.show`; src/ui/menu.ts :: `Menu` constructor, `Menu.show`; src/ui/rb-menu.ts :: `RbMenus.push`; styles/home.css :: `.fc-menu`, `.fc-menu-list`, `.fc-menu-more`; styles/ribbon.css :: `.rb-menu`, `.rb-menu-list`, `.rb-menu-more`
+- kind: removed-code
+- logged: v0.49.0 · 2026-11-30
+
+FORM-MENU-OVERLAP-FIX 1.2.0 section 3b (FormVis 2.8.4). FormCel opens menus at a point from three places, and each clamped its top to 4 px from the window top with only a stylesheet cap (100vh minus 32 or 16 px), so a long one could cover the menu bar:
+- `ContextMenu` (menubar.ts), the status bar's right-click menu: it opens with its bottom-left corner at the pointer.
+- `Menu` (menu.ts), the cell, row and column right-click menu (the longest, about 20 rows), the sheet tab menu, paste special, and the menus of calc, errcheck, collab, datatools and datatypes.
+- `RbMenus` (rb-menu.ts), the ribbon's and the Quick Access Toolbar's right-click menu (anchored to a zero-size span at the pointer), the ribbon dropdowns and the File button menu, and their submenus.
+
+`barFloor()` is the bottom of `.fc-menubar` plus 4 px, or 4 px when the bar has no height (macOS system menus hide it with `display: none`). Each of the three now sets `max-height: menuCap(floor)` while the card is hidden, measures, keeps its own placement (ContextMenu above the pointer, Menu at the pointer shifted into the window, RbMenus below or flipped above its anchor), and only raises the top to the floor. `ContextMenu` hides its card before it is added and caps it before measuring the height it subtracts from the pointer. Each card holds a list and the pill, as in the bar menus, and runs `showMore` instantly before it is shown and on the list's scroll. Removed:
+
+```ts
+    document.getElementById('overlay-root')!.appendChild(p.el);
+    p.place(x, y - p.el.getBoundingClientRect().height);
+```
+
+```ts
+    this.el.replaceChildren(...items.map((it) => this.item(it)));
+    this.el.style.top = `${Math.max(4, Math.min(y, window.innerHeight - r.height - 4))}px`;
+```
+
+```ts
+    const panel = el('<div class="rb-menu" role="menu"></div>');
+        panel.appendChild(el('<div class="rb-msep" role="separator"></div>'));
+        panel.appendChild(el(`<div class="rb-mhead">${escapeHtml(it.head)}</div>`));
+        panel.appendChild(this.paletteBlock(it));
+        panel.appendChild(this.tileBlock(it));
+        panel.appendChild(this.row(it, this.levels.length));
+    const top = y + h <= window.innerHeight - 4 ? y : Math.max(4, Math.min(altY - h, window.innerHeight - h - 4));
+```
+
+```css
+  overflow-y: auto;
+```
+
+All three close on window resize, so the cap follows the window height. Left as it was: `ContextMenu` with `keepOpen` builds a new card after each toggle (the status bar's checkbox rows), so its list starts at the top again; that predates this change.

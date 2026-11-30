@@ -1,6 +1,6 @@
 import { getCommand, runCommand } from './commands';
 import { icon } from './icons';
-import { MENU_PAD, menuCap, moreHint, showMore } from './menu-fit';
+import { MENU_PAD, barFloor, menuCap, moreHint, showMore } from './menu-fit';
 
 export interface MenuLeaf {
   cmd?: string;
@@ -339,8 +339,11 @@ export class ContextMenu {
       if (keepOpen) this.show(x, y, specs, keepOpen);
     });
     this.popup = p;
+    p.el.style.visibility = 'hidden';
     document.getElementById('overlay-root')!.appendChild(p.el);
-    p.place(x, y - p.el.getBoundingClientRect().height);
+    const floor = barFloor();
+    p.el.style.maxHeight = `${menuCap(floor)}px`;
+    p.place(x, y - p.el.getBoundingClientRect().height, x, floor);
     p.items()[0]?.focus();
   }
 

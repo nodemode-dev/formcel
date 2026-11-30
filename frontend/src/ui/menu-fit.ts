@@ -6,6 +6,11 @@ const MENU_SHARE = 0.75;
 
 export const menuCap = (top: number): number => Math.max(0, Math.min(Math.floor(window.innerHeight * MENU_SHARE), Math.floor(window.innerHeight - top - MENU_PAD)));
 
+export const barFloor = (): number => {
+  const r = document.querySelector('.fc-menubar')?.getBoundingClientRect();
+  return r && r.height > 0 ? r.bottom + MENU_PAD : MENU_PAD;
+};
+
 export function moreHint(cls: string): HTMLElement {
   const n = document.createElement('div');
   n.className = cls;
