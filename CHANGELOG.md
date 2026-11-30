@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.49.0 · 2026-11-30
+
+Menus stay under the menu bar, never take more than three quarters of the window, and show when more rows are below.
+
+- A long menu from the menu bar, or one of its submenus, opens under the bar and is at most three quarters of the window tall. Before, a long submenu in a short window was pushed up over the menu bar.
+- A menu that is cut off shows a soft fade and a small pill with a down arrow at its bottom while rows remain below. Both go away when you scroll to the last row.
+- Right-click menus (cells, rows, columns, sheet tabs, the status bar, the ribbon and the Quick Access Toolbar), paste special, the ribbon's dropdowns and the File button menu keep their place at the pointer or under their button, but never cover the menu bar, take the same three-quarter limit and show the same hint.
+- The look of the menus is unchanged.
+- About FormCel has a Third-party notices section with the full licence texts of everything FormCel ships, and every installer carries them in `THIRD-PARTY-NOTICES.txt`.
+- Windows: agent programs installed through npm, pnpm or bun start through one starter, the same as in FormVis.
+- Nothing in this release has run on Windows or macOS yet; the window was checked on Linux in a browser, and the desktop app was not built.
+
 ## 0.48.1 · 2026-11-29
 
 Fixes: workbooks ask before they reach outside themselves on their own, share links stay with the workbook that made them, and agent programs on Windows start more often.

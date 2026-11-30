@@ -2,7 +2,7 @@
 
 Living log of comment content and rationale for the window. Source stays comment-free; it lives here.
 
-Current build version: v0.48.1
+Current build version: v0.49.0
 Last updated: 2026-11-13 · v0.43.0: browser demo pages, the inline mark in the title bar and About, Home's side panel scrolls only its middle, a failed create says so (section below). Before: 2026-11-13 · the family release pass of v0.42.0 (Home, terminal dock and Claude Code, demos, no sparkle icon; section below). Before: 2026-11-13 · the engine bridge fixes of v0.41.1. Before: 2026-11-12 · the v0.41.0 review fixes (section below). Before: 2026-10-31 · no frontend change in 0.40.7 (version string only). Before: 2026-10-24 · Home credit reads by nodemode.ai (text only, `ui/home.ts` brand span); full fonts for the Reserved Font Name families
 
 ---
