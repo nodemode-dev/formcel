@@ -1084,3 +1084,21 @@ and from `MenuBar.open` and `Popup.openSub`:
 ```
 
 `place` now takes a floor (default 4), keeps it on the popup, sets the inline `max-height: menuCap(floor)` while the card is still `visibility: hidden` and before it is measured, and never puts the top above the floor. A bar menu passes its own top (`button bottom + 2`) as the floor, so its top never moves; a submenu passes the floor of the menu it hangs from, so it still opens beside its row but never above the bar. `menuCap(top)` is `min(75% of innerHeight, innerHeight - top - 4)`. The stylesheet's cap stays as a fallback. The bar closes its menu on window resize, so the cap follows the window height without a resize handler.
+
+### The more-below hint on bar menus and their submenus
+- refers-to: src/ui/menubar.ts :: `Popup` constructor, `Popup.items`, `Popup.place`; src/ui/menu-fit.ts :: `moreHint`, `showMore`; src/ui/icons.ts :: `moreBelow`; styles/menubar.css :: `.fc-mb-menu`, `.fc-mb-list`, `.fc-mb-more`
+- kind: removed-code
+- logged: v0.49.0 · 2026-11-30
+
+FORM-MENU-OVERLAP-FIX 1.2.0 section 3a (FormVis 2.8.4). The card no longer scrolls: its rows live in `.fc-mb-list` (role none), which scrolls and carries the mask, so the bottom rows fade into the card's own surface instead of a gradient being painted over them or the card's border and shadow fading too. Beside the list sits the pill `.fc-mb-more` (56 by 12, 6 px above the bottom, `--glass-bg`, `--glass-border`, the 12 by 8 chevron at stroke 1.5, `pointer-events: none`). `showMore` sets `has-more` while more than a pixel of rows is left below; `place` runs it with `instant`, so the hint is in place on the first painted frame and never fades in on opening (`no-fade` is set, the style flushed, and removed). Out takes 160 ms (the base rule), back in 490 ms (`has-more` carries the duration of the state being entered); `--menu-more` is a registered `@property` so the mask animates; reduced motion switches with no fade. `scroll-padding-block-end` keeps a focused row out of the fade. Removed:
+
+```ts
+    for (const s of specs) this.el.appendChild(this.row(s));
+    return [...this.el.querySelectorAll<HTMLElement>(':scope > .fc-mb-item:not(:disabled)')];
+```
+
+```css
+  overflow-y: auto;
+```
+
+The inline `max-height` stays on the card. Nothing outside menubar.ts reads the card's children or its `scrollTop` (searched src, tests and backend tests).

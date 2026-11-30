@@ -33,9 +33,11 @@
 .fc-mb-menu {
   position: fixed;
   z-index: var(--z-dropdown);
+  display: flex;
+  flex-direction: column;
   min-width: 232px;
   max-height: calc(100vh - var(--space-8));
-  overflow-y: auto;
+  overflow: hidden;
   padding: var(--space-1);
   border: 1px solid var(--border-light);
   border-radius: var(--radius-md);
@@ -70,6 +72,15 @@
 .fc-mb-mark, .fc-mb-keys { display: inline-flex; align-items: center; }
 .fc-mb-mark .fc-icon, .fc-mb-keys .fc-icon { --icon-box: 16px; --icon-size: 14px; }
 .fc-mb-sep { height: 1px; margin: var(--space-1) var(--space-2); background: var(--border-color); }
+
+@property --menu-more { syntax: '<number>'; inherits: false; initial-value: 0; }
+.fc-mb-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; --menu-more: 0; -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - min(88px, 40%)), rgb(0 0 0 / calc(1 - var(--menu-more))) calc(100% - min(22px, 10%))); mask-image: linear-gradient(to bottom, #000 calc(100% - min(88px, 40%)), rgb(0 0 0 / calc(1 - var(--menu-more))) calc(100% - min(22px, 10%))); transition: --menu-more 160ms ease-out; }
+.fc-mb-more { position: absolute; left: 50%; bottom: 6px; width: 56px; height: 12px; margin-left: -28px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--glass-border); border-radius: var(--radius-pill); background: var(--glass-bg); color: var(--text-secondary); pointer-events: none; opacity: 0; transition: opacity 160ms ease-out; }
+.fc-mb-more svg { width: 12px; height: 8px; }
+.fc-mb-menu.has-more > .fc-mb-list { --menu-more: 1; scroll-padding-block-end: min(88px, 40%); transition-duration: 490ms; }
+.fc-mb-menu.has-more > .fc-mb-more { opacity: 1; transition-duration: 490ms; }
+.fc-mb-menu.no-fade > .fc-mb-list, .fc-mb-menu.no-fade > .fc-mb-more { transition: none; }
+@media (prefers-reduced-motion: reduce) { .fc-mb-list, .fc-mb-more { transition: none; } }
 
 .fc-drop {
   position: fixed;
