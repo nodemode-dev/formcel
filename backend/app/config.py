@@ -18,6 +18,15 @@ DATA_DIR = Path(os.environ.get("FORMCEL_DATA_DIR", Path.home() / "FormCel")).exp
 WINDOW_DIR = Path(os.environ["FORMCEL_WINDOW_DIR"]).expanduser() if os.environ.get("FORMCEL_WINDOW_DIR") else None
 REPO_DIR = Path(__file__).resolve().parents[2]
 SUBDIRS = ("Workbooks", "Templates", "Media", "Exports", "Trash")
+NOTICES_NAME = "THIRD-PARTY-NOTICES.txt"
+
+
+def notices_path() -> Path:
+    import sys
+
+    if getattr(sys, "frozen", False):
+        return Path(getattr(sys, "_MEIPASS", "")) / NOTICES_NAME
+    return REPO_DIR / NOTICES_NAME
 
 
 def ensure_data_dir() -> Path:

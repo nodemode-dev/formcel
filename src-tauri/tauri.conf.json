@@ -39,7 +39,7 @@
     "license": "Apache-2.0",
     "licenseFile": "../LICENSE",
     "externalBin": ["binaries/formcel-engine"],
-    "resources": { "../LICENSE": "LICENSE", "../NOTICE.md": "NOTICE.md" },
+    "resources": { "../LICENSE": "LICENSE", "../NOTICE.md": "NOTICE.md", "../THIRD-PARTY-NOTICES.txt": "THIRD-PARTY-NOTICES.txt" },
     "windows": {
       "webviewInstallMode": { "type": "downloadBootstrapper" },
       "nsis": { "installMode": "currentUser", "displayLanguageSelector": false },

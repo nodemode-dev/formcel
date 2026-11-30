@@ -1,117 +1,148 @@
-from pathlib import Path
+"""The shared finder's Windows starter (agent_lookup 1.1.0), run on any system: every test passes platform "win32" and a
+made-up environment, and the shims are plain files in a temporary folder, so nothing is started."""
 
 import pytest
 
 from app.services import agent_lookup
 
-NPM_SHIM = """@ECHO off
-GOTO start
-:find_dp0
-SET dp0=%~dp0
-EXIT /b
-:start
-SETLOCAL
-CALL :find_dp0
-
-IF EXIST "%dp0%\\node.exe" (
-  SET "_prog=%dp0%\\node.exe"
-) ELSE (
-  SET "_prog=node"
-  SET PATHEXT=%PATHEXT:;.JS;=;%
-)
-
-endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\node_modules\\@openai\\codex\\bin\\codex.js" %*
-"""
-EXE_SHIM = '@ECHO off\r\n"%~dp0\\..\\tool\\agent.exe" %*\r\n'
-ODD_SHIM = "@ECHO off\r\ncall something-else %*\r\n"
+CMD = {"COMSPEC": "C:\\Windows\\cmd.exe"}
+TYPED = 'Remove the "red car & del /q *.png'
+NPM_SHIM = ('@ECHO off\r\nGOTO start\r\n:find_dp0\r\nSET dp0=%~dp0\r\nEXIT /b\r\n:start\r\nSETLOCAL\r\nCALL :find_dp0\r\n\r\n'
+            'IF EXIST "%dp0%\\node.exe" (\r\n  SET "_prog=%dp0%\\node.exe"\r\n) ELSE (\r\n  SET "_prog=node"\r\n'
+            '  SET PATHEXT=%PATHEXT:;.JS;=;%\r\n)\r\n\r\nendLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  '
+            '"%dp0%\\node_modules\\@openai\\codex\\bin\\codex.js" %*\r\n')
+PNPM_SHIM = ('@SETLOCAL\r\n@IF NOT DEFINED NODE_PATH (\r\n  @SET "NODE_PATH=C:\\pnpm\\global\\5\\node_modules"\r\n) ELSE (\r\n'
+             '  @SET "NODE_PATH=%NODE_PATH%;C:\\pnpm\\global\\5\\node_modules"\r\n)\r\n@IF EXIST "%~dp0\\node.exe" (\r\n'
+             '  "%~dp0\\node.exe"  "%~dp0\\global\\5\\node_modules\\@anthropic-ai\\claude-code\\cli.js" %*\r\n) ELSE (\r\n'
+             '  @SET PATHEXT=%PATHEXT:;.JS;=;%\r\n  node  "%~dp0\\global\\5\\node_modules\\@anthropic-ai\\claude-code\\cli.js" %*\r\n)\r\n')
+BUN_SHIM = '@"%~dp0\\bun.exe" "%~dp0\\install\\global\\node_modules\\tool\\cli.js" %*\r\n'
 
 
-def write(path: Path, text: str = "") -> Path:
+def _file(path, text=""):
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, "utf-8")
+    path.write_text(text)
     return path
 
 
-def test_an_npm_shim_runs_its_script_with_the_node_beside_it(tmp_path):
-    shim = write(tmp_path / "npm" / "codex.cmd", NPM_SHIM)
-    node = write(tmp_path / "npm" / "node.exe")
-    script = write(tmp_path / "npm" / "node_modules" / "@openai" / "codex" / "bin" / "codex.js")
-    argv = agent_lookup.start_argv([str(shim), "--", "a & b"], {"COMSPEC": "cmd.exe", "PATH": ""}, "win32")
-    assert argv == [str(node), str(script), "--", "a & b"]
+def _no_which(monkeypatch):
+    monkeypatch.setattr(agent_lookup.shutil, "which", lambda name, path=None: None)
 
 
-def test_an_npm_shim_without_node_beside_it_uses_the_node_on_path(tmp_path):
-    shim = write(tmp_path / "npm" / "codex.cmd", NPM_SHIM)
-    script = write(tmp_path / "npm" / "node_modules" / "@openai" / "codex" / "bin" / "codex.js")
-    node = write(tmp_path / "nodejs" / "node.exe")
-    node.chmod(0o755)
-    argv = agent_lookup.start_argv([str(shim), "--version"], {"PATH": str(node.parent)}, "win32")
-    assert argv == [str(node), str(script), "--version"]
+@pytest.mark.parametrize("name", ["codex.cmd", "codex.CMD", "codex.Cmd", "codex.cmd.", "codex.cmd ", "codex.cmd. .", "codex.bat"])
+def test_an_npm_shim_in_any_letter_case_or_with_trailing_dots_or_spaces_starts_node_and_its_script(tmp_path, name):
+    shim = _file(tmp_path / name, NPM_SHIM)
+    script = _file(tmp_path / "node_modules" / "@openai" / "codex" / "bin" / "codex.js")
+    node = _file(tmp_path / "node.exe")
+    assert agent_lookup.start_argv([str(shim), "--", TYPED], CMD, "win32") == [str(node), str(script), "--", TYPED]
 
 
-def test_a_shim_that_names_a_program_runs_that_program(tmp_path):
-    shim = write(tmp_path / "bin" / "agent.cmd", EXE_SHIM)
-    exe = write(tmp_path / "tool" / "agent.exe")
-    assert agent_lookup.start_argv([str(shim), "x"], {}, "win32") == [str(exe), "x"]
+def test_a_pnpm_shim_that_sets_node_path_starts_node_and_its_script(tmp_path, monkeypatch):
+    shim = _file(tmp_path / "claude.CMD", PNPM_SHIM)
+    script = _file(tmp_path / "global" / "5" / "node_modules" / "@anthropic-ai" / "claude-code" / "cli.js")
+    elsewhere = str(tmp_path / "nodejs" / "node.exe")
+    monkeypatch.setattr(agent_lookup.shutil, "which", lambda name, path=None: elsewhere if name == "node" else None)
+    assert agent_lookup.start_argv([str(shim), TYPED], CMD, "win32") == [elsewhere, str(script), TYPED]
+    node = _file(tmp_path / "node.exe")
+    assert agent_lookup.start_argv([str(shim), TYPED], CMD, "win32") == [str(node), str(script), TYPED]
 
 
-@pytest.mark.parametrize("word", ["line\nbreak", "tab\there\x07", "100%", "%PATH%", 'say "hi"', "a&b", "a|b", "a>b", "a<b", "a^b", "(a)", "a!b", "nul\x00", "del\x7f", "a)b"])
-def test_the_command_interpreter_is_not_given_words_it_would_read_as_more_than_text(tmp_path, word):
-    shim = write(tmp_path / "odd.cmd", ODD_SHIM)
-    with pytest.raises(agent_lookup.UnsafeCommand):
-        agent_lookup.start_argv([str(shim), word], {"COMSPEC": "cmd.exe"}, "win32")
+def test_a_bun_shim_starts_bun_and_its_script(tmp_path, monkeypatch):
+    shim = _file(tmp_path / "tool.cmd", BUN_SHIM)
+    script = _file(tmp_path / "install" / "global" / "node_modules" / "tool" / "cli.js")
+    bun = _file(tmp_path / "bun.exe")
+    assert agent_lookup.start_argv([str(shim), "a b"], CMD, "win32") == [str(bun), str(script), "a b"]
+    shim.write_text('@bun "%~dp0\\install\\global\\node_modules\\tool\\cli.js" %*\r\n')
+    bun.unlink()
+    monkeypatch.setattr(agent_lookup.shutil, "which", lambda name, path=None: "C:\\bun\\bun.exe" if name == "bun" else None)
+    assert agent_lookup.start_argv([str(shim), TYPED], CMD, "win32") == ["C:\\bun\\bun.exe", str(script), TYPED]
 
 
-@pytest.mark.parametrize("word", ["fix a & b (now)", "a | b", "say ^ hi", "wow !", "two > one"])
-def test_a_word_with_a_space_is_still_refused_when_it_carries_a_special_character(tmp_path, word):
-    shim = write(tmp_path / "my tools" / "odd.cmd", ODD_SHIM)
-    with pytest.raises(agent_lookup.UnsafeCommand):
-        agent_lookup.start_argv([str(shim), word], {"COMSPEC": "cmd.exe"}, "win32")
+def test_a_shim_to_an_exe_starts_the_exe(tmp_path):
+    shim = _file(tmp_path / "tool.cmd", '@"%~dp0\\vendor\\tool.exe" %*\r\n')
+    exe = _file(tmp_path / "vendor" / "tool.exe")
+    assert agent_lookup.start_argv([str(shim), TYPED], CMD, "win32") == [str(exe), TYPED]
 
 
-def test_a_refusal_names_the_characters_and_suggests_stdin_or_a_file(tmp_path):
-    shim = write(tmp_path / "odd.cmd", ODD_SHIM)
-    with pytest.raises(agent_lookup.UnsafeCommand) as refused:
-        agent_lookup.start_argv([str(shim), "--", "a long prompt & more"], {"COMSPEC": "cmd.exe"}, "win32")
-    message = str(refused.value)
-    assert "stdin or a file" in message and "& | < > ^ ( ) ! %" in message
+def test_a_shim_whose_lines_name_different_runners_is_not_followed(tmp_path, monkeypatch):
+    _no_which(monkeypatch)
+    shim = _file(tmp_path / "tool.cmd", '"%~dp0\\node.exe" "%~dp0\\cli.js" %*\r\nbun "%~dp0\\cli.js" %*\r\n')
+    _file(tmp_path / "cli.js")
+    _file(tmp_path / "node.exe")
+    assert agent_lookup.shim_target(str(shim), {}) is None
+    shim.write_text('SET "_prog=%dp0%\\python.exe"\r\n"%_prog%" "%dp0%\\cli.js" %*\r\n')
+    assert agent_lookup.shim_target(str(shim), {}) is None
 
 
-def test_the_shim_path_itself_is_checked_too(tmp_path):
-    shim = write(tmp_path / "100%" / "odd.cmd", ODD_SHIM)
-    with pytest.raises(agent_lookup.UnsafeCommand):
-        agent_lookup.start_argv([str(shim), "--version"], {"COMSPEC": "cmd.exe"}, "win32")
+def test_a_shim_with_a_missing_target_or_runner_falls_back_to_the_checked_command_interpreter(tmp_path, monkeypatch):
+    _no_which(monkeypatch)
+    shim = _file(tmp_path / "codex.cmd", NPM_SHIM)
+    assert agent_lookup.shim_target(str(shim), {}) is None
+    _file(tmp_path / "node_modules" / "@openai" / "codex" / "bin" / "codex.js")
+    assert agent_lookup.shim_target(str(shim), {}) is None
+    assert agent_lookup.start_argv([str(shim), "--version"], CMD, "win32") == ["C:\\Windows\\cmd.exe", "/c", str(shim), "--version"]
+    with pytest.raises(agent_lookup.CommandLineRefused, match="standard input or a file"):
+        agent_lookup.start_argv([str(shim), TYPED], CMD, "win32")
 
 
-def test_an_npm_shim_never_goes_through_the_command_interpreter_whatever_the_words(tmp_path):
-    shim = write(tmp_path / "npm" / "codex.cmd", NPM_SHIM)
-    write(tmp_path / "npm" / "node.exe")
-    write(tmp_path / "npm" / "node_modules" / "@openai" / "codex" / "bin" / "codex.js")
-    words = ["%PATH%", 'say "hi"', "a|b", "x\ny", "(a) ^ !b"]
-    argv = agent_lookup.start_argv([str(shim), *words], {"COMSPEC": "cmd.exe", "PATH": ""}, "win32")
-    assert "cmd.exe" not in argv and "/c" not in argv and argv[2:] == words
+def test_a_launcher_that_sets_its_own_variables_is_not_read_as_a_shim(tmp_path):
+    shim = _file(tmp_path / "bin" / "agy.cmd", '@echo off\r\nset ELECTRON_RUN_AS_NODE=1\r\n"%~dp0..\\App.exe" %*\r\n')
+    _file(tmp_path / "App.exe")
+    assert agent_lookup.shim_target(str(shim), {}) is None
 
 
-def test_plain_words_still_reach_the_command_interpreter(tmp_path):
-    shim = write(tmp_path / "my tools" / "odd.cmd", ODD_SHIM)
-    words = [str(shim), "--version", "fix the totals", "", "a=b,c;d"]
-    assert agent_lookup.start_argv(words, {"COMSPEC": "cmd.exe"}, "win32") == ["cmd.exe", "/c", *words]
+@pytest.mark.parametrize("char", list('&|<>^()!%"') + ["\n", "\r", "\t", "\x00", "\x1b", "\x7f"])
+def test_through_the_command_interpreter_every_refused_character_is_refused_in_a_word(char):
+    with pytest.raises(agent_lookup.CommandLineRefused, match="standard input or a file"):
+        agent_lookup.start_argv(["C:\\npm\\tool.cmd", "--", f"a{char}b"], CMD, "win32")
 
 
-@pytest.mark.parametrize("ending", [".cmd.", ".CMD", ".bat . ", ".Bat.."])
-def test_a_shim_name_with_trailing_dots_or_spaces_is_still_a_shim(tmp_path, ending):
-    shim = write(tmp_path / f"odd{ending}", ODD_SHIM)
-    with pytest.raises(agent_lookup.UnsafeCommand):
-        agent_lookup.start_argv([str(shim), "a&b"], {"COMSPEC": "cmd.exe"}, "win32")
+@pytest.mark.parametrize("char", list('&|<>^()!%"') + ["\x01"])
+def test_through_the_command_interpreter_the_program_path_is_held_to_the_same_rule(char):
+    with pytest.raises(agent_lookup.CommandLineRefused, match="path of this program"):
+        agent_lookup.start_argv([f"C:\\to{char}ol\\tool.cmd", "--version"], CMD, "win32")
 
 
-def test_a_refused_command_is_a_start_error_so_a_check_reports_it_broken(tmp_path):
-    shim = write(tmp_path / "a&b" / "odd.cmd", ODD_SHIM)
-    assert issubclass(agent_lookup.UnsafeCommand, OSError)
-    found = agent_lookup.Found(program="codex", title="Codex", path=str(shim), state="runs")
-    agent_lookup.check(found, {"COMSPEC": "cmd.exe"}, 5, True, "win32")
-    assert found.state == "broken" and "command interpreter" in found.error
+def test_a_quoted_program_path_may_not_be_followed_by_a_quoted_word_or_hold_an_at_sign():
+    spaced = "C:\\Users\\A B\\npm\\tool.cmd"
+    assert agent_lookup.start_argv([spaced, "--version"], CMD, "win32") == ["C:\\Windows\\cmd.exe", "/c", spaced, "--version"]
+    for words in ([spaced, "two words"], [spaced, ""], [spaced, "tab\there"], ["C:\\Users\\a@b c\\tool.cmd"]):
+        with pytest.raises(agent_lookup.CommandLineRefused):
+            agent_lookup.start_argv(words, CMD, "win32")
+    assert agent_lookup.start_argv(["C:\\npm\\tool.cmd", "two words", ""], CMD, "win32")[-2:] == ["two words", ""]
 
 
-def test_a_program_file_is_started_directly_on_windows():
-    assert agent_lookup.start_argv(["C:\\tools\\claude.exe", "a&b%"], {}, "win32") == ["C:\\tools\\claude.exe", "a&b%"]
+@pytest.mark.parametrize("word", ["plain", "two words", "--flag=value", "C:\\Users\\A B\\file.txt", "a,b;c", "it's fine", "user@host"])
+def test_plain_words_still_go_through_the_command_interpreter(word):
+    assert agent_lookup.start_argv(["C:\\npm\\tool.cmd", word], CMD, "win32") == ["C:\\Windows\\cmd.exe", "/c", "C:\\npm\\tool.cmd", word]
+
+
+def test_a_program_that_is_not_a_batch_file_starts_directly_with_any_words():
+    for program in ("C:\\bin\\claude.exe", "C:\\bin\\claude", "C:\\bin\\claude.cmdx"):
+        assert agent_lookup.start_argv([program, TYPED], CMD, "win32") == [program, TYPED]
+
+
+@pytest.mark.parametrize("name, batch", [("a.cmd", True), ("a.BAT", True), ("a.cmd. ", True), ("a.cmd::$DATA", True),
+                                         ("a.exe", False), ("a.cmd.exe", False), ("cmd", False)])
+def test_batch_file_reads_the_name_as_windows_opens_it(name, batch):
+    assert agent_lookup.batch_file("C:\\x\\" + name) is batch
+
+
+def test_the_refusal_is_an_os_error_so_a_check_reports_it_as_not_starting(tmp_path):
+    found = agent_lookup.Found("codex", "Codex", path="C:\\a&b\\codex.cmd", state="found")
+    agent_lookup.forget()
+    assert agent_lookup.check(found, env=CMD, platform="win32").state == "broken"
+    assert "standard input or a file" in found.error
+
+
+
+def test_the_recorded_hash_is_the_one_for_this_version():
+    import hashlib
+    import importlib.util
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    spec = importlib.util.spec_from_file_location("formcel_setup_agents", root / "setup" / "agents.py")
+    sync = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(sync)
+    raw = (root / "backend" / "app" / "services" / "agent_lookup.py").read_bytes()
+    assert sync.LOOKUP_HASHES == {agent_lookup.VERSION: hashlib.sha256(raw).hexdigest()}

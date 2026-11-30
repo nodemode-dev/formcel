@@ -82,6 +82,8 @@ jobs:
       - name: Family layers, formulas, files and script runners
         working-directory: backend
         run: python -m pytest tests -q -p no:cacheprovider
+      - name: Third-party notices cover what ships
+        run: python setup/notices.py --check
 
   window:
     runs-on: ubuntu-latest
