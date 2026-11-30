@@ -17,6 +17,7 @@ from notices_texts import Section  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(REPO, "THIRD-PARTY-NOTICES.txt")
+LICENCE_TEXTS = os.path.join(REPO, "setup", "licence_texts")
 REQUIREMENTS = ("backend/requirements.txt", "backend/requirements_macos.txt")
 FREEZER = "backend/requirements_desktop.txt"
 NOT_SHIPPED = frozenset({"psycopg", "psycopg-binary", "psycopg-c", "psycopg-pool", "chardet", "maturin"})
@@ -198,8 +199,9 @@ def crate_sections(offline: bool, crate_src: Sequence[str]) -> List[Section]:
             print(f"kept from the previous file (not in the cargo registry here): {crate[0]} {crate[1]}", file=sys.stderr)
             sections.append(before[crate])
             continue
-        note = CRATE_NOTES.get(info["state"], "")
-        sections.append(Section("crate", crate[0], crate[1], info["licence"], info["source"], info["files"], note))
+        kept = notices_crates.vendored(crate, LICENCE_TEXTS) if info["state"] == "no-files" else None
+        files, note = kept or (info["files"], CRATE_NOTES.get(info["state"], ""))
+        sections.append(Section("crate", crate[0], crate[1], info["licence"], info["source"], files, note))
     return sections
 
 

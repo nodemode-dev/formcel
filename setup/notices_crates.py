@@ -90,3 +90,30 @@ def _licence_files(folder: str, named: Optional[str]) -> List[Tuple[str, str]]:
         with open(os.path.join(folder, name), "r", encoding="utf-8", errors="replace") as handle:
             files.append((name, handle.read()))
     return files
+
+
+def vendored(crate: Crate, root: str) -> Optional[Tuple[List[Tuple[str, str]], str]]:
+    """Licence texts kept in the repo for a crate whose published package carries none.
+
+    Each folder is root/crate/<name>-<version>/ with the upstream files (or a text
+    reconstructed from the SPDX list) and a SOURCE.txt saying where they came from.
+    """
+    folder = os.path.join(root, "crate", f"{crate[0]}-{crate[1]}")
+    source = os.path.join(folder, "SOURCE.txt")
+    if not os.path.isfile(source):
+        return None
+    files = [entry for entry in _licence_files(folder, None) if entry[0] != "SOURCE.txt"]
+    if not files:
+        return None
+    with open(source, encoding="utf-8") as handle:
+        lines = handle.read().splitlines()
+    return files, _vendored_note(lines, os.path.relpath(source, os.path.dirname(os.path.dirname(root))))
+
+
+def _vendored_note(lines: List[str], source: str) -> str:
+    links = "; ".join(line.strip() for line in lines if line.startswith("  ") and ": http" in line)
+    if lines and lines[0].startswith("reconstructed"):
+        declared = next((line.split(": ", 1)[1] for line in lines if line.startswith("Declared licence: ")), "its SPDX id")
+        return (f"The published crate carries no licence file and none exists upstream; the text below is "
+                f"reconstructed from the SPDX standard {declared} text ({links}), see {source}.")
+    return f"The published crate carries no licence file; the texts below are the upstream files {links}, see {source}."

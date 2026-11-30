@@ -94,3 +94,31 @@ def test_the_installers_and_the_frozen_engine_carry_the_notices():
     assert conf["bundle"]["resources"]["../THIRD-PARTY-NOTICES.txt"] == "THIRD-PARTY-NOTICES.txt"
     assert '--add-data "$root/THIRD-PARTY-NOTICES.txt${sep}."' in (SETUP / "freeze_backend").read_text(encoding="utf-8")
     assert '--add-data "%ROOT%\\THIRD-PARTY-NOTICES.txt;."' in (SETUP / "freeze_backend.bat").read_text(encoding="utf-8")
+
+
+def test_every_crate_without_a_licence_file_carries_a_vendored_text_and_its_source():
+    notices = notices_module()
+    for section in notices._previous():
+        if section.kind != "crate" or "carries no licence file" not in section.note:
+            continue
+        folder = REPO / "setup" / "licence_texts" / "crate" / f"{section.name}-{section.version}"
+        assert section.files, f"crate {section.name} {section.version} has no licence text"
+        assert (folder / "SOURCE.txt").is_file(), f"crate {section.name} {section.version} has no SOURCE.txt"
+        assert f"setup/licence_texts/crate/{section.name}-{section.version}/SOURCE.txt" in section.note
+        assert "https://" in section.note
+
+
+def test_a_vendored_text_names_upstream_files_or_the_spdx_text(tmp_path):
+    notices = notices_module()
+    upstream = tmp_path / "crate" / "demo-1.0.0"
+    upstream.mkdir(parents=True)
+    (upstream / "LICENSE").write_text("MIT text\n", encoding="utf-8")
+    (upstream / "SOURCE.txt").write_text("Upstream licence files\nFiles:\n  LICENSE: https://example.invalid/blob/abc/LICENSE\n",
+                                         encoding="utf-8")
+    files, note = notices.notices_crates.vendored(("demo", "1.0.0"), str(tmp_path))
+    assert files == [("LICENSE", "MIT text\n")]
+    assert "upstream files LICENSE: https://example.invalid/blob/abc/LICENSE" in note
+    (upstream / "SOURCE.txt").write_text("reconstructed from SPDX MIT\nDeclared licence: MIT\nStandard text: x\n"
+                                         "  LICENSE: https://example.invalid/MIT.txt\n", encoding="utf-8")
+    assert "reconstructed from the SPDX standard MIT text" in notices.notices_crates.vendored(("demo", "1.0.0"), str(tmp_path))[1]
+    assert notices.notices_crates.vendored(("other", "1.0.0"), str(tmp_path)) is None
