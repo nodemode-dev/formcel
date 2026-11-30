@@ -1,5 +1,6 @@
 import { getCommand, runCommand } from './commands';
 import { icon } from './icons';
+import { MENU_PAD, barFloor, menuCap, moreHint, showMore } from './menu-fit';
 
 export interface MenuLeaf {
   cmd?: string;
@@ -92,13 +93,18 @@ function build(tag: string, cls: string, text?: string): HTMLElement {
 
 class Popup {
   readonly el = build('div', 'fc-mb-menu');
+  private readonly list = build('div', 'fc-mb-list');
   private sub: Popup | null = null;
   private subFor: HTMLElement | null = null;
+  private floor = MENU_PAD;
 
   constructor(specs: MenuSpec[], private readonly act: (r: Resolved) => void, readonly parent: Popup | null = null) {
     this.el.setAttribute('role', 'menu');
     this.el.dataset.depth = parent ? '1' : '0';
-    for (const s of specs) this.el.appendChild(this.row(s));
+    this.list.setAttribute('role', 'none');
+    for (const s of specs) this.list.appendChild(this.row(s));
+    this.el.append(this.list, moreHint('fc-mb-more'));
+    this.list.addEventListener('scroll', () => showMore(this.el, this.list), { passive: true });
     this.el.addEventListener('keydown', (e) => this.key(e));
   }
 
@@ -139,7 +145,7 @@ class Popup {
   }
 
   items(): HTMLElement[] {
-    return [...this.el.querySelectorAll<HTMLElement>(':scope > .fc-mb-item:not(:disabled)')];
+    return [...this.list.querySelectorAll<HTMLElement>(':scope > .fc-mb-item:not(:disabled)')];
   }
 
   openSub(b: HTMLElement, s: MenuSub, focus = false): void {
@@ -154,7 +160,7 @@ class Popup {
     b.classList.add('is-open');
     document.getElementById('overlay-root')!.appendChild(p.el);
     const r = b.getBoundingClientRect();
-    p.place(r.right - 2, r.top - 5, r.left + 2);
+    p.place(r.right - 2, r.top - 5, r.left + 2, this.floor);
     if (focus) p.items()[0]?.focus();
   }
 
@@ -165,15 +171,19 @@ class Popup {
     this.subFor = null;
   }
 
-  place(x: number, y: number, flipX = x): void {
+  place(x: number, y: number, flipX = x, floor = MENU_PAD): void {
     const st = this.el.style;
+    this.floor = floor;
     st.left = '0px';
     st.top = '0px';
     st.visibility = 'hidden';
+    st.maxHeight = `${menuCap(floor)}px`;
+    this.list.scrollTop = 0;
     const r = this.el.getBoundingClientRect();
     const left = x + r.width > window.innerWidth - 4 ? Math.max(4, flipX - r.width) : x;
     st.left = `${left}px`;
-    st.top = `${Math.max(4, Math.min(y, window.innerHeight - r.height - 4))}px`;
+    st.top = `${Math.max(floor, Math.min(y, window.innerHeight - r.height - 4))}px`;
+    showMore(this.el, this.list, true);
     st.visibility = '';
   }
 
@@ -276,7 +286,7 @@ export class MenuBar {
     });
     document.getElementById('overlay-root')!.appendChild(p.el);
     const r = this.buttons[i].getBoundingClientRect();
-    p.place(r.left, r.bottom + 2);
+    p.place(r.left, r.bottom + 2, r.left, r.bottom + 2);
     if (focus) p.items()[0]?.focus();
   }
 
@@ -329,8 +339,11 @@ export class ContextMenu {
       if (keepOpen) this.show(x, y, specs, keepOpen);
     });
     this.popup = p;
+    p.el.style.visibility = 'hidden';
     document.getElementById('overlay-root')!.appendChild(p.el);
-    p.place(x, y - p.el.getBoundingClientRect().height);
+    const floor = barFloor();
+    p.el.style.maxHeight = `${menuCap(floor)}px`;
+    p.place(x, y - p.el.getBoundingClientRect().height, x, floor);
     p.items()[0]?.focus();
   }
 

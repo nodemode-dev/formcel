@@ -181,6 +181,7 @@ export const icons = {
   accessGood: svg('<circle cx="12" cy="5.5" r="1.8"/><path d="M5 9h14M12 9v5M9 20l3-6 3 6"/>'),
   dataModel: svg('<rect x="3.5" y="4" width="7" height="6" rx="1.5"/><rect x="13.5" y="4" width="7" height="6" rx="1.5"/><rect x="8.5" y="14" width="7" height="6" rx="1.5"/><path d="M7 10v2.5h5V14M17 10v2.5h-5"/>'),
   cube: svg('<path d="M12 3.5l7.5 4v9L12 20.5l-7.5-4v-9z"/><path d="M4.5 7.5L12 11.5l7.5-4M12 11.5v9"/>'),
+  moreBelow: '<svg viewBox="0 0 12 8" aria-hidden="true"><path d="M1.5 1.5 6 6l4.5-4.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
 } as const;
 
 export type IconName = keyof typeof icons;

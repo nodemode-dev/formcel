@@ -1,5 +1,6 @@
 import { el, escapeHtml } from './rb-dom';
 import { rbIcon } from './rb-icons';
+import { barFloor, menuCap, moreHint, showMore } from './menu-fit';
 
 export interface Palette {
   theme: string[];
@@ -105,28 +106,34 @@ export class RbMenus {
   }
 
   private push(items: MItem[], owner: HTMLElement | null, x: number, y: number, altY: number): void {
-    const panel = el('<div class="rb-menu" role="menu"></div>');
+    const panel = el('<div class="rb-menu" role="menu"><div class="rb-menu-list" role="none"></div></div>');
+    const list = panel.firstElementChild as HTMLElement;
     for (const it of items) {
       if ('sep' in it) {
-        panel.appendChild(el('<div class="rb-msep" role="separator"></div>'));
+        list.appendChild(el('<div class="rb-msep" role="separator"></div>'));
       } else if ('head' in it) {
-        panel.appendChild(el(`<div class="rb-mhead">${escapeHtml(it.head)}</div>`));
+        list.appendChild(el(`<div class="rb-mhead">${escapeHtml(it.head)}</div>`));
       } else if ('palette' in it) {
-        panel.appendChild(this.paletteBlock(it));
+        list.appendChild(this.paletteBlock(it));
       } else if ('tiles' in it) {
-        panel.appendChild(this.tileBlock(it));
+        list.appendChild(this.tileBlock(it));
       } else {
-        panel.appendChild(this.row(it, this.levels.length));
+        list.appendChild(this.row(it, this.levels.length));
       }
     }
+    panel.appendChild(moreHint('rb-menu-more'));
+    list.addEventListener('scroll', () => showMore(panel, list), { passive: true });
+    const floor = barFloor();
     panel.style.visibility = 'hidden';
+    panel.style.maxHeight = `${menuCap(floor)}px`;
     document.getElementById('overlay-root')?.appendChild(panel);
     const w = panel.offsetWidth;
     const h = panel.offsetHeight;
     const left = Math.max(4, Math.min(x, window.innerWidth - w - 4));
-    const top = y + h <= window.innerHeight - 4 ? y : Math.max(4, Math.min(altY - h, window.innerHeight - h - 4));
+    const top = Math.max(floor, y + h <= window.innerHeight - 4 ? y : Math.min(altY - h, window.innerHeight - h - 4));
     panel.style.left = `${Math.round(left)}px`;
     panel.style.top = `${Math.round(top)}px`;
+    showMore(panel, list, true);
     panel.style.visibility = '';
     this.levels.push({ panel, owner });
     panel.addEventListener('keydown', (e) => this.key(e, panel));

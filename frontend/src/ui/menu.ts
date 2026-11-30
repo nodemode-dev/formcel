@@ -1,3 +1,5 @@
+import { barFloor, menuCap, moreHint, showMore } from './menu-fit';
+
 export type MenuItem =
   | { label: string; keys?: string; run: () => void | Promise<void>; danger?: boolean; disabled?: boolean; confirm?: string }
   | { sep: true }
@@ -5,6 +7,7 @@ export type MenuItem =
 
 export class Menu {
   private readonly el: HTMLElement;
+  private readonly list: HTMLElement;
   private onClose: (() => void) | null = null;
 
   constructor() {
@@ -12,6 +15,11 @@ export class Menu {
     this.el.className = 'fc-menu';
     this.el.setAttribute('role', 'menu');
     this.el.hidden = true;
+    this.list = document.createElement('div');
+    this.list.className = 'fc-menu-list';
+    this.list.setAttribute('role', 'none');
+    this.el.append(this.list, moreHint('fc-menu-more'));
+    this.list.addEventListener('scroll', () => showMore(this.el, this.list), { passive: true });
     document.getElementById('overlay-root')!.appendChild(this.el);
     document.addEventListener('pointerdown', (e) => {
       if (!this.el.hidden && !this.el.contains(e.target as Node)) this.close();
@@ -27,14 +35,18 @@ export class Menu {
 
   show(x: number, y: number, items: MenuItem[], onClose?: () => void): void {
     this.onClose = onClose ?? null;
-    this.el.replaceChildren(...items.map((it) => this.item(it)));
+    this.list.replaceChildren(...items.map((it) => this.item(it)));
     this.el.style.left = '0px';
     this.el.style.top = '0px';
     this.el.style.visibility = 'hidden';
     this.el.hidden = false;
+    const floor = barFloor();
+    this.el.style.maxHeight = `${menuCap(floor)}px`;
+    this.list.scrollTop = 0;
     const r = this.el.getBoundingClientRect();
     this.el.style.left = `${Math.max(4, Math.min(x, window.innerWidth - r.width - 4))}px`;
-    this.el.style.top = `${Math.max(4, Math.min(y, window.innerHeight - r.height - 4))}px`;
+    this.el.style.top = `${Math.max(floor, Math.min(y, window.innerHeight - r.height - 4))}px`;
+    showMore(this.el, this.list, true);
     this.el.style.visibility = '';
     this.el.querySelector<HTMLElement>('.fc-menu-item:not([disabled])')?.focus();
   }

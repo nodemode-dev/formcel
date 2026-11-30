@@ -2,7 +2,7 @@
 
 Living log of comment content and rationale for the window. Source stays comment-free; it lives here.
 
-Current build version: v0.48.1
+Current build version: v0.49.0
 Last updated: 2026-11-13 · v0.43.0: browser demo pages, the inline mark in the title bar and About, Home's side panel scrolls only its middle, a failed create says so (section below). Before: 2026-11-13 · the family release pass of v0.42.0 (Home, terminal dock and Claude Code, demos, no sparkle icon; section below). Before: 2026-11-13 · the engine bridge fixes of v0.41.1. Before: 2026-11-12 · the v0.41.0 review fixes (section below). Before: 2026-10-31 · no frontend change in 0.40.7 (version string only). Before: 2026-10-24 · Home credit reads by nodemode.ai (text only, `ui/home.ts` brand span); full fonts for the Reserved Font Name families
 
 ---
@@ -432,6 +432,7 @@ frontend/
     ├── grid/fill.ts            fillSeries: what the fill handle writes
     ├── grid/grid.ts            the canvas grid: paint, selection, keys, editing, clipboard, freeze, zoom, fill, insert, hide
     ├── ui/menu.ts              context menus in the overlay root
+    ├── ui/menu-fit.ts          menu floor under the bar, three-quarter cap, more-below hint
     ├── ui/commands.ts          command catalogue
     ├── ui/icons.ts             inline currentColor SVG icons
     ├── ui/shell.ts             top bar, toolbar, Name Box, formula bar, grid host, sheet tab
@@ -1060,3 +1061,82 @@ The family's design alignment (FormVis `frontend/src/styles/tokens.css` at 94ee0
 - logged: v0.48.0 · 2026-11-20
 
 Since the window key arrived (0.44.0), src/main.ts waits for it at the top level (`await loadWindowKey();`), and the demo, which is one classic script so that it opens from `file://`, could not be built: the iife output has no top-level await, so `npm run demo` stopped and the committed demo stayed at 0.43.0. The demo build now turns that line into `void loadWindowKey();` and stops with a sentence if the line changes, as `wasmFromPage` does for the engine. In the page there is no engine to give a key (the stand-in answers every `/api` call with the needs-the-engine message), so not waiting changes nothing there; the app itself still waits.
+
+## v0.49.0 entries
+
+### Bar menus and their submenus keep under the bar, at most three quarters of the window
+- refers-to: src/ui/menubar.ts :: `Popup.place`, `Popup.openSub`, `MenuBar.open`; src/ui/menu-fit.ts :: `menuCap`
+- kind: removed-code
+- logged: v0.49.0 · 2026-11-30
+
+FORM-MENU-OVERLAP-FIX 1.2.0 (FormVis 2.8.3). `place` clamped every menu's top to 4 px from the window top and had only the stylesheet's `calc(100vh - var(--space-8))` as a cap, so a bar menu or a submenu taller than the room under the bar was pushed up over the bar. Removed from `Popup.place`:
+
+```ts
+  place(x: number, y: number, flipX = x): void {
+    st.top = `${Math.max(4, Math.min(y, window.innerHeight - r.height - 4))}px`;
+```
+
+and from `MenuBar.open` and `Popup.openSub`:
+
+```ts
+    p.place(r.left, r.bottom + 2);
+    p.place(r.right - 2, r.top - 5, r.left + 2);
+```
+
+`place` now takes a floor (default 4), keeps it on the popup, sets the inline `max-height: menuCap(floor)` while the card is still `visibility: hidden` and before it is measured, and never puts the top above the floor. A bar menu passes its own top (`button bottom + 2`) as the floor, so its top never moves; a submenu passes the floor of the menu it hangs from, so it still opens beside its row but never above the bar. `menuCap(top)` is `min(75% of innerHeight, innerHeight - top - 4)`. The stylesheet's cap stays as a fallback. The bar closes its menu on window resize, so the cap follows the window height without a resize handler.
+
+### The more-below hint on bar menus and their submenus
+- refers-to: src/ui/menubar.ts :: `Popup` constructor, `Popup.items`, `Popup.place`; src/ui/menu-fit.ts :: `moreHint`, `showMore`; src/ui/icons.ts :: `moreBelow`; styles/menubar.css :: `.fc-mb-menu`, `.fc-mb-list`, `.fc-mb-more`
+- kind: removed-code
+- logged: v0.49.0 · 2026-11-30
+
+FORM-MENU-OVERLAP-FIX 1.2.0 section 3a (FormVis 2.8.4). The card no longer scrolls: its rows live in `.fc-mb-list` (role none), which scrolls and carries the mask, so the bottom rows fade into the card's own surface instead of a gradient being painted over them or the card's border and shadow fading too. Beside the list sits the pill `.fc-mb-more` (56 by 12, 6 px above the bottom, `--glass-bg`, `--glass-border`, the 12 by 8 chevron at stroke 1.5, `pointer-events: none`). `showMore` sets `has-more` while more than a pixel of rows is left below; `place` runs it with `instant`, so the hint is in place on the first painted frame and never fades in on opening (`no-fade` is set, the style flushed, and removed). Out takes 160 ms (the base rule), back in 490 ms (`has-more` carries the duration of the state being entered); `--menu-more` is a registered `@property` so the mask animates; reduced motion switches with no fade. `scroll-padding-block-end` keeps a focused row out of the fade. Removed:
+
+```ts
+    for (const s of specs) this.el.appendChild(this.row(s));
+    return [...this.el.querySelectorAll<HTMLElement>(':scope > .fc-mb-item:not(:disabled)')];
+```
+
+```css
+  overflow-y: auto;
+```
+
+The inline `max-height` stays on the card. Nothing outside menubar.ts reads the card's children or its `scrollTop` (searched src, tests and backend tests).
+
+### Right-click and other point-anchored menus: floor, cap and hint
+- refers-to: src/ui/menu-fit.ts :: `barFloor`; src/ui/menubar.ts :: `ContextMenu.show`; src/ui/menu.ts :: `Menu` constructor, `Menu.show`; src/ui/rb-menu.ts :: `RbMenus.push`; styles/home.css :: `.fc-menu`, `.fc-menu-list`, `.fc-menu-more`; styles/ribbon.css :: `.rb-menu`, `.rb-menu-list`, `.rb-menu-more`
+- kind: removed-code
+- logged: v0.49.0 · 2026-11-30
+
+FORM-MENU-OVERLAP-FIX 1.2.0 section 3b (FormVis 2.8.4). FormCel opens menus at a point from three places, and each clamped its top to 4 px from the window top with only a stylesheet cap (100vh minus 32 or 16 px), so a long one could cover the menu bar:
+- `ContextMenu` (menubar.ts), the status bar's right-click menu: it opens with its bottom-left corner at the pointer.
+- `Menu` (menu.ts), the cell, row and column right-click menu (the longest, about 20 rows), the sheet tab menu, paste special, and the menus of calc, errcheck, collab, datatools and datatypes.
+- `RbMenus` (rb-menu.ts), the ribbon's and the Quick Access Toolbar's right-click menu (anchored to a zero-size span at the pointer), the ribbon dropdowns and the File button menu, and their submenus.
+
+`barFloor()` is the bottom of `.fc-menubar` plus 4 px, or 4 px when the bar has no height (macOS system menus hide it with `display: none`). Each of the three now sets `max-height: menuCap(floor)` while the card is hidden, measures, keeps its own placement (ContextMenu above the pointer, Menu at the pointer shifted into the window, RbMenus below or flipped above its anchor), and only raises the top to the floor. `ContextMenu` hides its card before it is added and caps it before measuring the height it subtracts from the pointer. Each card holds a list and the pill, as in the bar menus, and runs `showMore` instantly before it is shown and on the list's scroll. Removed:
+
+```ts
+    document.getElementById('overlay-root')!.appendChild(p.el);
+    p.place(x, y - p.el.getBoundingClientRect().height);
+```
+
+```ts
+    this.el.replaceChildren(...items.map((it) => this.item(it)));
+    this.el.style.top = `${Math.max(4, Math.min(y, window.innerHeight - r.height - 4))}px`;
+```
+
+```ts
+    const panel = el('<div class="rb-menu" role="menu"></div>');
+        panel.appendChild(el('<div class="rb-msep" role="separator"></div>'));
+        panel.appendChild(el(`<div class="rb-mhead">${escapeHtml(it.head)}</div>`));
+        panel.appendChild(this.paletteBlock(it));
+        panel.appendChild(this.tileBlock(it));
+        panel.appendChild(this.row(it, this.levels.length));
+    const top = y + h <= window.innerHeight - 4 ? y : Math.max(4, Math.min(altY - h, window.innerHeight - h - 4));
+```
+
+```css
+  overflow-y: auto;
+```
+
+All three close on window resize, so the cap follows the window height. Left as it was: `ContextMenu` with `keepOpen` builds a new card after each toggle (the status bar's checkbox rows), so its list starts at the top again; that predates this change.
