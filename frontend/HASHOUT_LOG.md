@@ -432,6 +432,7 @@ frontend/
     ├── grid/fill.ts            fillSeries: what the fill handle writes
     ├── grid/grid.ts            the canvas grid: paint, selection, keys, editing, clipboard, freeze, zoom, fill, insert, hide
     ├── ui/menu.ts              context menus in the overlay root
+    ├── ui/menu-fit.ts          menu floor under the bar, three-quarter cap, more-below hint
     ├── ui/commands.ts          command catalogue
     ├── ui/icons.ts             inline currentColor SVG icons
     ├── ui/shell.ts             top bar, toolbar, Name Box, formula bar, grid host, sheet tab
@@ -1060,3 +1061,26 @@ The family's design alignment (FormVis `frontend/src/styles/tokens.css` at 94ee0
 - logged: v0.48.0 · 2026-11-20
 
 Since the window key arrived (0.44.0), src/main.ts waits for it at the top level (`await loadWindowKey();`), and the demo, which is one classic script so that it opens from `file://`, could not be built: the iife output has no top-level await, so `npm run demo` stopped and the committed demo stayed at 0.43.0. The demo build now turns that line into `void loadWindowKey();` and stops with a sentence if the line changes, as `wasmFromPage` does for the engine. In the page there is no engine to give a key (the stand-in answers every `/api` call with the needs-the-engine message), so not waiting changes nothing there; the app itself still waits.
+
+## v0.49.0 entries
+
+### Bar menus and their submenus keep under the bar, at most three quarters of the window
+- refers-to: src/ui/menubar.ts :: `Popup.place`, `Popup.openSub`, `MenuBar.open`; src/ui/menu-fit.ts :: `menuCap`
+- kind: removed-code
+- logged: v0.49.0 · 2026-11-30
+
+FORM-MENU-OVERLAP-FIX 1.2.0 (FormVis 2.8.3). `place` clamped every menu's top to 4 px from the window top and had only the stylesheet's `calc(100vh - var(--space-8))` as a cap, so a bar menu or a submenu taller than the room under the bar was pushed up over the bar. Removed from `Popup.place`:
+
+```ts
+  place(x: number, y: number, flipX = x): void {
+    st.top = `${Math.max(4, Math.min(y, window.innerHeight - r.height - 4))}px`;
+```
+
+and from `MenuBar.open` and `Popup.openSub`:
+
+```ts
+    p.place(r.left, r.bottom + 2);
+    p.place(r.right - 2, r.top - 5, r.left + 2);
+```
+
+`place` now takes a floor (default 4), keeps it on the popup, sets the inline `max-height: menuCap(floor)` while the card is still `visibility: hidden` and before it is measured, and never puts the top above the floor. A bar menu passes its own top (`button bottom + 2`) as the floor, so its top never moves; a submenu passes the floor of the menu it hangs from, so it still opens beside its row but never above the bar. `menuCap(top)` is `min(75% of innerHeight, innerHeight - top - 4)`. The stylesheet's cap stays as a fallback. The bar closes its menu on window resize, so the cap follows the window height without a resize handler.

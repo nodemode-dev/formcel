@@ -1,5 +1,6 @@
 import { getCommand, runCommand } from './commands';
 import { icon } from './icons';
+import { MENU_PAD, menuCap } from './menu-fit';
 
 export interface MenuLeaf {
   cmd?: string;
@@ -94,6 +95,7 @@ class Popup {
   readonly el = build('div', 'fc-mb-menu');
   private sub: Popup | null = null;
   private subFor: HTMLElement | null = null;
+  private floor = MENU_PAD;
 
   constructor(specs: MenuSpec[], private readonly act: (r: Resolved) => void, readonly parent: Popup | null = null) {
     this.el.setAttribute('role', 'menu');
@@ -154,7 +156,7 @@ class Popup {
     b.classList.add('is-open');
     document.getElementById('overlay-root')!.appendChild(p.el);
     const r = b.getBoundingClientRect();
-    p.place(r.right - 2, r.top - 5, r.left + 2);
+    p.place(r.right - 2, r.top - 5, r.left + 2, this.floor);
     if (focus) p.items()[0]?.focus();
   }
 
@@ -165,15 +167,18 @@ class Popup {
     this.subFor = null;
   }
 
-  place(x: number, y: number, flipX = x): void {
+  place(x: number, y: number, flipX = x, floor = MENU_PAD): void {
     const st = this.el.style;
+    this.floor = floor;
     st.left = '0px';
     st.top = '0px';
     st.visibility = 'hidden';
+    st.maxHeight = `${menuCap(floor)}px`;
+    this.el.scrollTop = 0;
     const r = this.el.getBoundingClientRect();
     const left = x + r.width > window.innerWidth - 4 ? Math.max(4, flipX - r.width) : x;
     st.left = `${left}px`;
-    st.top = `${Math.max(4, Math.min(y, window.innerHeight - r.height - 4))}px`;
+    st.top = `${Math.max(floor, Math.min(y, window.innerHeight - r.height - 4))}px`;
     st.visibility = '';
   }
 
@@ -276,7 +281,7 @@ export class MenuBar {
     });
     document.getElementById('overlay-root')!.appendChild(p.el);
     const r = this.buttons[i].getBoundingClientRect();
-    p.place(r.left, r.bottom + 2);
+    p.place(r.left, r.bottom + 2, r.left, r.bottom + 2);
     if (focus) p.items()[0]?.focus();
   }
 
