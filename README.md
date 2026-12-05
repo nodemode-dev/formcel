@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <a href="https://formcel.formai.studio/"><b>Download FormCel on formai.studio</b></a> ·
+  <a href="https://formcel.formai.tools/"><b>Download FormCel on formai.tools</b></a> ·
   <a href="#run-it-from-source">Run it from source</a>
 </p>
 
@@ -138,9 +138,9 @@ The pages replay the engine's recorded answers that open each workbook; saving a
 
 | Platform | Download | Release |
 |---|---|---|
-| macOS | [Download FormCel for macOS](https://formai.studio/get/formcel/macos) | [FormCel releases on FormCompiler](https://github.com/nodemode-dev/formcompiler/releases?q=formcel-v&expanded=true) |
-| Windows | [Download FormCel for Windows](https://formai.studio/get/formcel/windows) | [FormCel releases on FormCompiler](https://github.com/nodemode-dev/formcompiler/releases?q=formcel-v&expanded=true) |
-| Linux | [Download FormCel for Linux](https://formai.studio/get/formcel/linux) | [FormCel releases on FormCompiler](https://github.com/nodemode-dev/formcompiler/releases?q=formcel-v&expanded=true) |
+| macOS | [Download FormCel for macOS](https://formai.tools/get/formcel/macos) | [FormCel releases on FormCompiler](https://github.com/nodemode-dev/formcompiler/releases?q=formcel-v&expanded=true) |
+| Windows | [Download FormCel for Windows](https://formai.tools/get/formcel/windows) | [FormCel releases on FormCompiler](https://github.com/nodemode-dev/formcompiler/releases?q=formcel-v&expanded=true) |
+| Linux | [Download FormCel for Linux](https://formai.tools/get/formcel/linux) | [FormCel releases on FormCompiler](https://github.com/nodemode-dev/formcompiler/releases?q=formcel-v&expanded=true) |
 
 All FormCel builds are compiled and released from [FormCompiler](https://github.com/nodemode-dev/formcompiler); this repo holds the source.
 
