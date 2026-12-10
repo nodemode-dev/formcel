@@ -1,9 +1,10 @@
 import { el } from './modal';
+import { keyHeaders } from './window-key';
 
 const UNAVAILABLE = 'The notices could not be loaded. THIRD-PARTY-NOTICES.txt beside the app holds the same text.';
 
 async function noticesText(): Promise<string> {
-  const res = await fetch('/api/notices');
+  const res = await fetch('/api/notices', { headers: keyHeaders() });
   if (!res.ok) throw new Error(`notices: ${res.status}`);
   return res.text();
 }

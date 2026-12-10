@@ -8,7 +8,8 @@ from starlette.websockets import WebSocketDisconnect
 from app import config, window_key
 from app.services import agents, aiclient, seal
 
-OPEN = {("POST", "/mcp"), ("DELETE", "/mcp"), ("POST", "/api/window/key")}
+OPEN = {("POST", "/api/window/key")}
+AGENT = {("POST", "/mcp"), ("DELETE", "/mcp")}
 WS = "ws://127.0.0.1:8199"
 
 
@@ -32,7 +33,7 @@ def test_every_write_needs_the_window_key(app, bare):
         if (method, path) in OPEN:
             continue
         r = bare.request(method, re.sub(r"\{[^}]+\}", "zz1", path), json={})
-        if r.status_code != 403 or r.json().get("detail") != window_key.REFUSED:
+        if r.status_code != 403 or r.json().get("detail") != (window_key.AGENT_REFUSED if (method, path) in AGENT else window_key.REFUSED):
             loose.append(f"{method} {path} {r.status_code}")
     assert loose == []
 
@@ -51,12 +52,15 @@ def test_the_rest_api_writes_only_with_its_own_token(bare):
 def test_the_bootstrap_answers_once(bare, monkeypatch):
     monkeypatch.setitem(window_key.STATE, "claimed", False)
     monkeypatch.setitem(window_key.STATE, "secondClaim", False)
-    first = bare.post("/api/window/key")
+    monkeypatch.setattr(window_key, "CLAIM_CODE", "launcher-code-for-tests-0002")
+    monkeypatch.setenv(window_key.CLAIM_PRINT_ENV, "1")
+    code = {"code": "launcher-code-for-tests-0002"}
+    first = bare.post("/api/window/key", json=code)
     assert first.status_code == 200 and window_key.valid(first.json()["key"])
-    assert bare.post("/api/window/key").status_code == 409
-    assert bare.get("/api/window/state").json()["secondClaim"] is True
+    assert bare.post("/api/window/key", json=code).status_code == 409
+    assert bare.get("/api/window/state", headers={window_key.HEADER: window_key.KEY}).json()["secondClaim"] is True
     monkeypatch.setenv(window_key.STDOUT_ENV, "1")
-    assert bare.post("/api/window/key").status_code == 404
+    assert bare.post("/api/window/key", json=code).status_code == 404
 
 
 def test_a_kept_key_is_checked_without_a_second_claim(bare, monkeypatch):
@@ -65,7 +69,8 @@ def test_a_kept_key_is_checked_without_a_second_claim(bare, monkeypatch):
     assert bare.post("/api/window/check", headers={window_key.HEADER: window_key.KEY}).json() == {"ok": True}
     assert bare.post("/api/window/check", headers={window_key.HEADER: "stale"}).status_code == 403
     assert bare.post("/api/window/check").status_code == 403
-    assert bare.get("/api/window/state").json()["secondClaim"] is False
+    assert bare.get("/api/window/state").status_code == 403
+    assert bare.get("/api/window/state", headers={window_key.HEADER: window_key.KEY}).json()["secondClaim"] is False
 
 
 def test_the_live_socket_takes_only_a_keyed_window(bare):

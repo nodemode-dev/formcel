@@ -3,6 +3,7 @@ import { renderChart } from '../charts/svg';
 import type { ChartSpec } from '../charts/types';
 import { makeModal, type Modal } from './modal';
 import { drawThumb } from './thumb';
+import { keyHeaders } from './window-key';
 
 export interface Visual {
   sheet: number;
@@ -68,7 +69,7 @@ function fetchThumb(id: string): Promise<ThumbData | null> {
   if (!p) {
     p = new Promise<ThumbData | null>((done) => {
       queue.push(() => {
-        fetch(`/api/templates/${encodeURIComponent(id)}/thumb`)
+        fetch(`/api/templates/${encodeURIComponent(id)}/thumb`, { headers: keyHeaders() })
           .then((r) => (r.ok ? (r.json() as Promise<ThumbData>) : null))
           .catch(() => null)
           .then((d) => {

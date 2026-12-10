@@ -34,13 +34,23 @@ case "$cmd" in
   *) printf '[formcel] unknown command: %s\n\n' "$cmd"; usage; exit 2 ;;
 esac
 
+FORMCEL_WINDOW_URL="${FORMCEL_WINDOW_URL:-http://localhost:${FORMCEL_WEB_PORT:-5199}}"
+export FORMCEL_WINDOW_URL
+unset FORMCEL_WINDOW_CLAIM_CODE
+if [ -t 1 ] && [ -t 2 ]; then
+  FORMCEL_WINDOW_CLAIM_CODE="$(python3 -c 'import secrets; print(secrets.token_urlsafe(18))')"
+  export FORMCEL_WINDOW_CLAIM_CODE
+  printf '[formcel] window %s/#claim=%s\n' "$FORMCEL_WINDOW_URL" "$FORMCEL_WINDOW_CLAIM_CODE"
+else
+  printf '[formcel] window %s (no terminal: open the FormCel app instead)\n' "$FORMCEL_WINDOW_URL"
+fi
 pids=()
 if [ -d backend ]; then
   ( cd backend && ./boot_backend ) &
   pids+=($!)
 fi
 if [ -d frontend ]; then
-  ( cd frontend && ./boot_frontend ) &
+  ( cd frontend && exec env -u FORMCEL_WINDOW_CLAIM_CODE ./boot_frontend ) &
   pids+=($!)
 fi
 

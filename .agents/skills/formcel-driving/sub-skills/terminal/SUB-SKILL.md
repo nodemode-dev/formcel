@@ -25,7 +25,7 @@ These are for the person to run in the FormCel folder, or for you to run in your
 
 1. Call `list_commands`. An empty list with a hint means no window has mirrored its catalogue yet: ask the person to open FormCel.
 2. "No FormCel window is open": ask the person to run `./formcel` or open the app, then retry.
-3. "did not allow outside agents": ask the person to answer the question in the FormCel window or turn on Allow outside agents in Preferences, Trust Center. A refusal holds for ten minutes.
+3. "did not allow": ask the person to answer the question in the FormCel window with Allow once; the Allow outside agents switch does not skip it. A refusal holds for two minutes.
 4. No formcel tools at all: the server is not registered in this client. Ask the person to run `./formcel agents install`, then restart the client.
 5. "did not answer within 60 seconds": the window is busy; wait and retry once.
 

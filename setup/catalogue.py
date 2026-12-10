@@ -9,7 +9,7 @@ import urllib.parse
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from mcp_stdio import PORT
+from mcp_stdio import PORT, agent_headers
 
 BASE = f"http://127.0.0.1:{PORT}/api/commands"
 USAGE = "usage: ./formcel cli list [text] | describe <id> | run <id> [key=value ...]"
@@ -24,7 +24,7 @@ def value(raw: str):
 
 def get(url: str, body: dict | None = None) -> dict:
     data = None if body is None else json.dumps(body).encode("utf-8")
-    req = urllib.request.Request(url, data=data, headers={"content-type": "application/json"} if data else {}, method="POST" if data else "GET")
+    req = urllib.request.Request(url, data=data, headers={**agent_headers(), **({"content-type": "application/json"} if data else {})}, method="POST" if data else "GET")
     try:
         with urllib.request.urlopen(req, timeout=90) as r:
             return json.loads(r.read().decode("utf-8"))

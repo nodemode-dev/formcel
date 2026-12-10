@@ -4,6 +4,8 @@ export interface Command {
   description: string;
   changes: boolean;
   keys?: string;
+  params?: string[];
+  paths?: string[];
   enabled?(): boolean;
   checked?(): boolean;
   run(params?: Record<string, unknown>): unknown;

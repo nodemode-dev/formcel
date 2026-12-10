@@ -52,7 +52,7 @@ import { Backstage } from './ui/backstage';
 import { Vba } from './vba';
 import { DataModelWindow } from './ui/datamodel';
 import { DataTypes } from './datatypes';
-import { keyHeaders } from './ui/window-key';
+import { keyHeaders, signedUrl } from './ui/window-key';
 
 const LOCALES: [string, string][] = [['en-US', 'English (United States)'], ['en-GB', 'English (United Kingdom)'], ['de-DE', 'Deutsch (Deutschland)'], ['fr-FR', 'Francais (France)'], ['ja-JP', 'Japanese (Japan)'], ['es-ES', 'Espanol (Espana)'], ['it-IT', 'Italiano (Italia)'], ['pt-BR', 'Portugues (Brasil)'], ['nl-NL', 'Nederlands (Nederland)'], ['sv-SE', 'Svenska (Sverige)'], ['pl-PL', 'Polski (Polska)'], ['ru-RU', 'Russian (Russia)'], ['zh-CN', 'Chinese (China)'], ['ko-KR', 'Korean (Korea)']];
 
@@ -2247,7 +2247,9 @@ export class App {
     await withJob(`Preparing the ${kind.toUpperCase()} download`, () => this.saving);
     const a = document.createElement('a');
     const sheet = this.grid.sheetIndex;
-    a.href = kind === 'csv' || kind === 'tsv' || kind === 'pdf' || kind === 'html' ? `/api/workbooks/${o.id}/export.${kind}?sheet=${sheet}` : kind === 'pdf-all' || kind === 'html-all' ? `/api/workbooks/${o.id}/export.${kind.slice(0, -4)}?scope=all` : `/api/workbooks/${o.id}/export.${kind}`;
+    const ext = kind === 'pdf-all' || kind === 'html-all' ? kind.slice(0, -4) : kind;
+    const query = kind === 'csv' || kind === 'tsv' || kind === 'pdf' || kind === 'html' ? `sheet=${sheet}` : kind === 'pdf-all' || kind === 'html-all' ? 'scope=all' : '';
+    a.href = await signedUrl(`/api/workbooks/${o.id}/export.${ext}`, query);
     a.download = '';
     document.body.appendChild(a);
     a.click();

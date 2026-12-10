@@ -3,6 +3,12 @@
 Living log of comment content and rationale for the window. Source stays comment-free; it lives here.
 
 Current build version: v0.49.0
+Unreleased (2026-12-09) · the family MCP standard on the window side:
+- ui/window-key.ts :: `claimCode`, `claimKey`, `forgetClaim`, `signedUrl` · the window takes the key the shell gives, else its kept key if it still works, else claims with the `#claim=` code from the address. The code is removed from the address bar with `history.replaceState` before the request and never kept in sessionStorage. `signedUrl(path, query)` asks `POST /api/window/ticket` for a short-lived signed ticket for the download link (app.ts `download`) and the collaboration EventSource (ui/collab.ts `connect`, which reconnects with a new ticket when the stream closes). Every other read now sends the key header: notices, template thumbnails, VBA project, system fonts, print preview and backstage export.
+- ui/outside-agents.ts :: `SETTLE_MS`, `changed` · an answer within one second of the question set changing, or one that was not offered, is ignored and the question shown again, so a new question cannot swap in under the person's click. With no offered answers the fallback is Deny and Allow once.
+- ui/commands.ts :: `Command.params`, `Command.paths`; automation/bridge.ts :: `run` · commands declare the params they read and which are paths (data.dbQuery, data.dbExec, data.dbAllowWrite, python.run, report.run, form.new, form.open, form.delete). A run that arrives over the bridge (an agent's) refuses any undeclared or path param before the command runs; the engine refuses them first.
+- automation/tabMore.ts · the REST text says that with no token other programs can neither read nor change workbooks.
+
 Last updated: 2026-11-13 · v0.43.0: browser demo pages, the inline mark in the title bar and About, Home's side panel scrolls only its middle, a failed create says so (section below). Before: 2026-11-13 · the family release pass of v0.42.0 (Home, terminal dock and Claude Code, demos, no sparkle icon; section below). Before: 2026-11-13 · the engine bridge fixes of v0.41.1. Before: 2026-11-12 · the v0.41.0 review fixes (section below). Before: 2026-10-31 · no frontend change in 0.40.7 (version string only). Before: 2026-10-24 · Home credit reads by nodemode.ai (text only, `ui/home.ts` brand span); full fonts for the Reserved Font Name families
 
 ---

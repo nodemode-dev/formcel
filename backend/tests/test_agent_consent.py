@@ -15,7 +15,8 @@ CALL = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "r
 @pytest.fixture()
 def window(client, monkeypatch):
     monkeypatch.setattr(commands, "_catalogue", [COMMAND])
-    monkeypatch.setattr(mcp, "_declined_until", 0.0)
+    monkeypatch.setattr(mcp, "_declined", {})
+    monkeypatch.setattr(mcp, "ALWAYS_TOOLS", set())
     client.put("/api/agents/allowed", json={"allowed": False})
     with client.websocket_connect(WS + "/api/live") as ws:
         ws.send_text(json.dumps({"type": "key", "key": window_key.KEY}))
@@ -57,10 +58,10 @@ def test_the_question_names_the_agent_the_request_and_the_answers(client, window
     question, gone, out = asked(client, window, outside, {"allowed": False})
     assert question["t"] == "run" and question["command"] == "__consent__"
     params = question["params"]
-    assert params["client"] == params["agent"] == "probe-agent"
+    assert params["client"] == params["agent"] == "Outside agent: probe-agent"
     assert params["request"] == question["id"]
-    assert (params["tool"], params["command"], params["what"]) == ("run_command", "demo-bold", "run the command Bold")
-    assert params["answers"] == ["deny", "once", "always"] and params["alwaysCovers"] == "all"
+    assert (params["tool"], params["command"], params["what"]) == ("run_command", "demo-bold", "run the command Bold (tool run_command: id=demo-bold, params={})")
+    assert params["answers"] == ["deny", "once"]
     assert params["expiresIn"] == mcp.CONSENT_SECONDS and params["expiresAt"] > 0
     assert gone == {"t": "consent-withdrawn", "id": question["id"], "reason": "answered"}
     assert out["isError"] and "did not allow" in out["content"][0]["text"]
@@ -76,15 +77,11 @@ def test_allow_once_runs_that_call_and_the_next_call_asks_again(client, window, 
     assert not out["isError"] and agents.allowed() is False
 
 
-def test_allow_without_once_still_turns_outside_agents_on(client, window, outside):
+def test_an_always_answer_counts_once_and_never_turns_outside_agents_on(client, window, outside):
     _, _, out = asked(client, window, outside, {"allowed": True})
-    assert not out["isError"] and agents.allowed() is True
-    box = {}
-    worker = threading.Thread(target=lambda: box.update(out=call(client, outside)))
-    worker.start()
-    ran(window)
-    worker.join(20)
-    assert not box["out"]["isError"]
+    assert not out["isError"] and agents.allowed() is False and "run_command" not in mcp.ALWAYS_TOOLS
+    again, _, out = asked(client, window, outside, {"allowed": True, "once": True})
+    assert again["command"] == "__consent__" and not out["isError"]
 
 
 def test_a_question_nobody_answers_is_withdrawn(client, window, outside, monkeypatch):
@@ -110,7 +107,7 @@ def test_a_tab_token_is_not_asked(client, window, outside):
 
 def test_a_waiting_question_is_shown_again_to_the_window_that_comes_back(client, outside, monkeypatch):
     monkeypatch.setattr(commands, "_catalogue", [COMMAND])
-    monkeypatch.setattr(mcp, "_declined_until", 0.0)
+    monkeypatch.setattr(mcp, "_declined", {})
     client.put("/api/agents/allowed", json={"allowed": False})
     box = {}
     worker = threading.Thread(target=lambda: box.update(out=call(client, outside)))

@@ -12,6 +12,8 @@ class CommandIn(BaseModel):
     description: str
     changes: bool
     keys: str | None = None
+    params: list[str] | None = None
+    paths: list[str] | None = None
 
 
 class Run(BaseModel):
@@ -30,6 +32,12 @@ def find(cid: str) -> dict | None:
 def search(text: str = "") -> list[dict]:
     words = text.strip().lower().split()
     return [c for c in _catalogue if all(w in f"{c.get('id', '')} {c.get('title', '')} {c.get('description', '')}".lower() for w in words)]
+
+
+def agent_params(cid: str) -> list[str]:
+    found = find(cid) or {}
+    paths = set(found.get("paths") or [])
+    return [p for p in found.get("params") or [] if p not in paths]
 
 
 def window_only(cid: str) -> str | None:

@@ -1,6 +1,6 @@
 import { engine } from '../engine';
 import type { Grid, Presence } from '../grid/grid';
-import { keyHeaders } from './window-key';
+import { keyHeaders, signedUrl } from './window-key';
 import { colName, parseRef } from '../grid/a1';
 import type { Menu } from './menu';
 import { anchorRect } from './rb-state';
@@ -288,10 +288,17 @@ export class Collab {
   }
 
   private connect(): void {
-    const url = `/api/workbooks/${this.id}/events?client=${clientId}&user=${encodeURIComponent(userName())}`;
-    const s = new EventSource(url);
-    this.source = s;
-    s.onmessage = (m) => void this.onEvent(JSON.parse(m.data as string) as Record<string, unknown>);
+    const id = this.id;
+    void signedUrl(`/api/workbooks/${id}/events`, `client=${clientId}&user=${encodeURIComponent(userName())}`).then((url) => {
+      if (this.id !== id) return;
+      this.source?.close();
+      const s = new EventSource(url);
+      this.source = s;
+      s.onmessage = (m) => void this.onEvent(JSON.parse(m.data as string) as Record<string, unknown>);
+      s.onerror = () => {
+        if (s.readyState === EventSource.CLOSED && this.source === s) window.setTimeout(() => { if (this.source === s) this.connect(); }, 3000);
+      };
+    }, () => undefined);
   }
 
   private async onEvent(ev: Record<string, unknown>): Promise<void> {
