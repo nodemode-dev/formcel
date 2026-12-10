@@ -16,7 +16,8 @@ REPO = WINDOW_DIR.parents[2]
 APP_ID = "formcel"
 ENGINE_DIR = REPO / "backend"
 ENGINE_CMD = [sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "{port}"]
-ENGINE_ENV = {"FORMCEL_DATA_DIR": "{data}", "FORMCEL_PORT": "{port}", "FORMCEL_WINDOW_DIR": "{dist}"}
+CLAIM = "window-tests-claim-code-0001"
+ENGINE_ENV = {"FORMCEL_DATA_DIR": "{data}", "FORMCEL_PORT": "{port}", "FORMCEL_WINDOW_DIR": "{dist}", "FORMCEL_WINDOW_CLAIM_CODE": CLAIM, "FORMCEL_WINDOW_CLAIM_PRINT": "1"}
 CLEAR_ENV_PREFIX = "FORMCEL_"
 DIST = REPO / "frontend" / "dist"
 HEALTH_PATH = "/api/health"
@@ -103,7 +104,7 @@ def test_window_loads_throttled_without_shift_errors_or_refusals(engine, path):
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.on("requestfailed", lambda r: failed.append(f"{r.url} {r.failure}") if not ignored(r.url) else None)
         page.on("response", lambda r: failed.append(f"{r.url} {r.status}") if r.status >= 400 and not ignored(r.url) else None)
-        page.goto(engine + path, wait_until="load", timeout=120_000)
+        page.goto(engine + path + "#claim=" + CLAIM, wait_until="load", timeout=120_000)
         page.wait_for_load_state("networkidle", timeout=120_000)
         page.wait_for_timeout(SETTLE_MS)
         cls = page.evaluate("window.__cls")

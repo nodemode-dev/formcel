@@ -1,6 +1,7 @@
 import { Ctx } from '../automation/officeApi';
 import type { ScriptRunner } from '../automation/scripts';
 import { engine } from '../engine';
+import { keyHeaders } from '../ui/window-key';
 import { inputBox, msgBox } from './dialogs';
 import { VbaRuntime, type EventSpec } from './runtime';
 import { macroAllowed, type CompileProblem, type PauseInfo, type RunTrigger, type StepAction, type VbaHost, type VbaModule } from './types';
@@ -113,7 +114,7 @@ export class VbaService implements VbaRuntimeApi {
     if (!id) return;
     let doc: ProjectDoc;
     try {
-      const r = await fetch(`/api/workbooks/${id}/vba`);
+      const r = await fetch(`/api/workbooks/${id}/vba`, { headers: keyHeaders() });
       if (!r.ok) return;
       doc = (await r.json()) as ProjectDoc;
     } catch {

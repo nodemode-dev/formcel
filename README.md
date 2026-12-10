@@ -123,7 +123,7 @@ The window, the command line and the MCP server call the same command catalogue,
 ./formcel agents install            # register FormCel with Claude Code, Codex, Cursor and Antigravity for your account
 ```
 
-`.mcp.json`, `.codex/config.toml` and `.cursor/mcp.json` are already wired in this repo. The first command an outside agent runs asks you once, in the window, to allow outside agents; `./formcel cli run` counts as one, so the window must be open and you answer there the first time. Only the window can change that choice (Preferences, Trust Center, Outside agents). See [`AGENTS.md`](AGENTS.md).
+`.mcp.json`, `.codex/config.toml` and `.cursor/mcp.json` are already wired in this repo. Each command an outside agent runs asks you in the window, with every argument shown (Deny or Allow once); `./formcel cli run` counts as one, so the window must be open. The stdio bridge and the CLI read the engine's per-run agent key from `mcp-agent.key` in FormCel's data folder; no key is written into a config file. Only the window can change that choice (Preferences, Trust Center, Outside agents). See [`AGENTS.md`](AGENTS.md).
 
 ## Demo
 

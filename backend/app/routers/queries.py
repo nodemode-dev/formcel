@@ -3,6 +3,7 @@ import json
 import os
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
@@ -179,6 +180,7 @@ REPORT_WAIT = 200
 
 FORMTXT_TEMPLATE_MAX = 80
 FORMTXT_SQL_MAX = 20_000
+FORMTXT_KEY_FILE = "mcp-agent.key"
 
 
 class ReportIn(BaseModel):
@@ -193,6 +195,15 @@ def formtxt_port() -> int:
         return int(os.environ.get("FORMTXT_ENGINE_PORT") or 8210)
     except ValueError:
         return 8210
+
+
+def formtxt_headers() -> dict:
+    folder = Path(os.environ.get("FORMTXT_DATA_DIR") or Path.home() / "FormTxt").expanduser()
+    try:
+        token = (folder / FORMTXT_KEY_FILE).read_text(encoding="utf-8").strip()
+    except OSError:
+        token = ""
+    return {"content-type": "application/json", **({"authorization": f"Bearer {token}"} if token else {})}
 
 
 def formtxt_detail(e: urllib.error.HTTPError) -> str:
@@ -234,7 +245,7 @@ async def run_report(wid: str, body: ReportIn) -> dict:
     if body.out:
         payload["out"] = body.out
         payload["overwrite"] = body.overwrite
-    req = urllib.request.Request(f"http://127.0.0.1:{formtxt_port()}/api/reports/run", data=json.dumps(payload).encode("utf-8"), headers={"content-type": "application/json"}, method="POST")
+    req = urllib.request.Request(f"http://127.0.0.1:{formtxt_port()}/api/reports/run", data=json.dumps(payload).encode("utf-8"), headers=formtxt_headers(), method="POST")
 
     def send() -> dict:
         with urllib.request.urlopen(req, timeout=REPORT_WAIT) as r:

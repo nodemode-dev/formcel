@@ -20,6 +20,9 @@ async function run(command: string, params: Record<string, unknown> = {}): Promi
   const info = commandInfo(command);
   if (!info) throw new Error(`No command has the id ${command}. Search with GET /api/commands?text=word.`);
   if (info.enabled && !info.enabled()) throw new Error(`${command} cannot run now: ${info.description}`);
+  const takes = (info.params ?? []).filter((k) => !(info.paths ?? []).includes(k));
+  const refused = Object.keys(params).filter((k) => !takes.includes(k));
+  if (refused.length) throw new Error(`${command} does not take ${refused.join(', ')} from an agent. It takes: ${takes.join(', ') || 'no params'}.`);
   return asAgent(() => callCommand(command, params));
 }
 

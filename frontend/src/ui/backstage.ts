@@ -787,7 +787,7 @@ export class Backstage {
       const f = FORMATS.find((x) => x.id === this.fmt)!;
       const q = f.scope === 'either' && this.scope === 'all' ? '?scope=all' : f.scope === 'none' ? '' : `?sheet=${this.sheet}`;
       const url = `/api/workbooks/${cur.id}/export.${f.ext}${q}`;
-      const r = await fetch(url);
+      const r = await fetch(url, { headers: keyHeaders() });
       if (!r.ok) throw new Error(await r.json().then((j: { detail?: string }) => j.detail ?? `HTTP ${r.status}`).catch(() => `HTTP ${r.status}`));
       const blob = await r.blob();
       const a = document.createElement('a');
@@ -917,7 +917,7 @@ export class Backstage {
     await this.host.settle();
     const p = Math.max(0, Math.min(page, this.previewPages - 1));
     try {
-      const r = await fetch(`/api/workbooks/${cur.id}/print-preview.png?sheet=${cur.sheet}&scope=${this.printScope}&page=${p}&scale=1.5`);
+      const r = await fetch(`/api/workbooks/${cur.id}/print-preview.png?sheet=${cur.sheet}&scope=${this.printScope}&page=${p}&scale=1.5`, { headers: keyHeaders() });
       if (gen !== this.previewGen) return;
       if (!r.ok) {
         e.empty.hidden = false;
@@ -960,7 +960,7 @@ export class Backstage {
       const b = Math.min(total, this.printTo || total);
       const urls: string[] = [];
       for (let i = a - 1; i < b; i++) {
-        const r = await fetch(`/api/workbooks/${cur.id}/print-preview.png?sheet=${cur.sheet}&scope=${this.printScope}&page=${i}&scale=2.4`);
+        const r = await fetch(`/api/workbooks/${cur.id}/print-preview.png?sheet=${cur.sheet}&scope=${this.printScope}&page=${i}&scale=2.4`, { headers: keyHeaders() });
         if (!r.ok) throw new Error('A page could not be rendered.');
         urls.push(URL.createObjectURL(await r.blob()));
       }

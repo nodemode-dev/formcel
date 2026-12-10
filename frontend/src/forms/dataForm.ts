@@ -209,10 +209,10 @@ export class DataForms {
 
   constructor(private readonly h: DataFormsHost) {
     this.store = new FormStore(h);
-    registerCommand({ id: 'form.new', title: 'New data form', description: 'Make a data form over a table of a SQLite file: one field per column. Params: table, path (defaults to the workbook database), name, onLoad, onSave (Python handler names).', changes: true, run: (p) => this.create(p ?? {}) });
-    registerCommand({ id: 'form.open', title: 'Data Form', description: 'Open a data form to browse, add, change and delete records one at a time. Params: id or name (defaults to the first form).', changes: false, run: (p) => this.open(p ?? {}) });
+    registerCommand({ id: 'form.new', params: ['table', 'path', 'name', 'onLoad', 'onSave'], paths: ['path'], title: 'New data form', description: 'Make a data form over a table of a SQLite file: one field per column. Params: table, path (defaults to the workbook database), name, onLoad, onSave (Python handler names).', changes: true, run: (p) => this.create(p ?? {}) });
+    registerCommand({ id: 'form.open', params: ['id', 'name'], title: 'Data Form', description: 'Open a data form to browse, add, change and delete records one at a time. Params: id or name (defaults to the first form).', changes: false, run: (p) => this.open(p ?? {}) });
     registerCommand({ id: 'form.list', title: 'List data forms', description: 'List the data forms of this workbook.', changes: false, run: () => this.store.all().map(({ id, name, path, table, key, onLoad, onSave }) => ({ id, name, path, table, key, onLoad, onSave })) });
-    registerCommand({ id: 'form.delete', title: 'Delete a data form', description: 'Delete a data form from this workbook; the database is not changed. Params: id or name.', changes: true, run: (p) => this.remove(p ?? {}) });
+    registerCommand({ id: 'form.delete', params: ['id', 'name'], title: 'Delete a data form', description: 'Delete a data form from this workbook; the database is not changed. Params: id or name.', changes: true, run: (p) => this.remove(p ?? {}) });
   }
 
   private async tables(path: string): Promise<string[]> {

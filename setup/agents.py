@@ -119,13 +119,20 @@ def skill_names():
     return sorted(d for d in os.listdir(SOURCE) if os.path.isdir(os.path.join(SOURCE, d))) if os.path.isdir(SOURCE) else []
 
 
+def declared_tool(call):
+    if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id == "_tool" and call.args):
+        return ast.literal_eval(call)
+    hints = {k.arg: ast.literal_eval(k.value) for k in call.keywords if k.arg and k.arg.endswith("Hint")}
+    return {"name": ast.literal_eval(call.args[0]), "annotations": hints}
+
+
 def served_mcp():
     with open(MCP_SOURCE, encoding="utf-8") as f:
         tree = ast.parse(f.read())
     tools, http = [], False
     for node in tree.body:
         if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "TOOLS" for t in node.targets):
-            tools = ast.literal_eval(node.value)
+            tools = [declared_tool(call) for call in node.value.elts]
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             for deco in node.decorator_list:
                 if isinstance(deco, ast.Call) and isinstance(deco.func, ast.Attribute) and deco.func.attr == "post" and deco.args and ast.literal_eval(deco.args[0]) == "/mcp":

@@ -5,6 +5,8 @@ if /i "%~1"=="agents" goto :agents
 if /i "%~1"=="cli" goto :cli
 if /i "%~1"=="mcpb" goto :mcpb
 
+if not defined FORMCEL_WINDOW_URL set "FORMCEL_WINDOW_URL=http://localhost:5199"
+echo [formcel] open the window at the address the engine window prints (formcel window: open ...)
 if exist backend (
   start "FormCel engine" cmd /k "cd backend && boot_backend.bat"
 )

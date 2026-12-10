@@ -1,3 +1,5 @@
+import { keyHeaders } from '../ui/window-key';
+
 type Loader = () => Promise<unknown>;
 
 const FAMILIES: Record<string, Loader> = {
@@ -116,7 +118,7 @@ export function loadSystemFonts(): Promise<string[]> {
         if (faces.length) return faces.map((f) => f.family);
       } catch { /* permission refused */ }
     }
-    const r = await fetch('/api/fonts');
+    const r = await fetch('/api/fonts', { headers: keyHeaders() });
     if (!r.ok) return [];
     const j = (await r.json()) as { families?: string[] };
     return j.families ?? [];

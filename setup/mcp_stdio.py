@@ -13,8 +13,28 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FIXED_URL = "http://127.0.0.1:8199/mcp"
 
 
+AGENT_KEY_FILE = "mcp-agent.key"
+
+
+def data_dir():
+    return os.path.expanduser(os.environ.get("FORMCEL_DATA_DIR") or os.path.join("~", "FormCel"))
+
+
+def agent_key():
+    try:
+        with open(os.path.join(data_dir(), AGENT_KEY_FILE), encoding="utf-8") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def agent_headers():
+    token = agent_key()
+    return {"Authorization": f"Bearer {token}"} if token else {}
+
+
 def published():
-    folder = os.path.expanduser(os.environ.get("FORMCEL_DATA_DIR") or os.path.join("~", "FormCel"))
+    folder = data_dir()
     try:
         with open(os.path.join(folder, "engine.port"), encoding="utf-8") as f:
             raw = f.read().strip()
@@ -94,7 +114,7 @@ def forward(line, retry=True):
         return json.dumps({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}})
     if not isinstance(msg, dict):
         msg = {}
-    headers = {"Content-Type": "application/json", "Accept": "application/json"}
+    headers = {"Content-Type": "application/json", "Accept": "application/json", **agent_headers()}
     if session:
         headers["Mcp-Session-Id"] = session
     req = urllib.request.Request(URL, data=line.encode("utf-8"), method="POST", headers=headers)

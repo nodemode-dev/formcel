@@ -172,20 +172,20 @@ export class Automation {
     cmd('automate.panel', 'Scripts', 'Open the script editor: write TypeScript against the FormCel workbook API, run it, record actions, add buttons and triggers.', () => this.show('scripts'));
     cmd('assistant.panel', 'Assistant', 'Open the assistant: ask about the selection, get formulas, tables and filled columns as proposals you apply yourself. It needs a model endpoint you set.', () => this.show('assistant'));
     cmd('data.panel', 'Data connections', 'Import web tables, build and refresh queries from CSV, JSON, web tables, sheets and SQLite files.', () => this.show('data'));
-    registerCommand({ id: 'data.dbQuery', title: 'Query the database', description: 'Run one SELECT on a SQLite file and return its columns and rows. Params: sql, params (named @values), path (defaults to the workbook database).', changes: false, run: (p) => this.db.query(p) });
-    registerCommand({ id: 'data.dbExec', title: 'Save to the database', description: 'Run one INSERT, UPDATE or DELETE on a SQLite file this workbook may save to. Params: sql, params (named @values), path (defaults to the workbook database).', changes: true, run: (p) => this.db.exec(p) });
-    registerCommand({ id: 'data.dbAllowWrite', title: 'Allow saving to a database', description: 'Ask the person, once per database, to let this workbook save to a SQLite file. Params: path (full path; defaults to the workbook database).', changes: true, run: (p) => this.db.allow(p) });
+    registerCommand({ id: 'data.dbQuery', params: ['sql', 'params', 'path'], paths: ['path'], title: 'Query the database', description: 'Run one SELECT on a SQLite file and return its columns and rows. Params: sql, params (named @values), path (defaults to the workbook database).', changes: false, run: (p) => this.db.query(p) });
+    registerCommand({ id: 'data.dbExec', params: ['sql', 'params', 'path'], paths: ['path'], title: 'Save to the database', description: 'Run one INSERT, UPDATE or DELETE on a SQLite file this workbook may save to. Params: sql, params (named @values), path (defaults to the workbook database).', changes: true, run: (p) => this.db.exec(p) });
+    registerCommand({ id: 'data.dbAllowWrite', params: ['path'], paths: ['path'], title: 'Allow saving to a database', description: 'Ask the person, once per database, to let this workbook save to a SQLite file. Params: path (full path; defaults to the workbook database).', changes: true, run: (p) => this.db.allow(p) });
     cmd('automate.record', 'Record actions', 'Start recording cell edits, formats and sorts into a script.', () => {
       this.show('scripts');
       (this.panes.scripts.querySelector('[data-a="record"]') as HTMLButtonElement).click();
     });
     cmd('python.panel', 'Python handlers', 'Open the Python tab: write handlers that buttons and data forms run, with db.query, db.execute and put.', () => this.show('python'));
-    registerCommand({ id: 'python.run', title: 'Run a Python handler', description: 'Run a Python handler of this workbook and write the cells it puts. Params: name.', changes: true, run: async (p) => {
+    registerCommand({ id: 'python.run', params: ['name'], title: 'Run a Python handler', description: 'Run a Python handler of this workbook and write the cells it puts. Params: name.', changes: true, run: async (p) => {
       const r = await this.runPy(typeof p?.name === 'string' ? p.name : '', { type: 'command' });
       for (const [ref, v] of r.writes) await this.write(ref, v);
       return r;
     } });
-    registerCommand({ id: 'report.run', title: 'Run a report', description: 'Print a list report through FormTxt from the workbook database: FormTxt merges the rows into a document and writes a PDF. Params: template (FormTxt document id), sql, out (file to write), overwrite (true to replace a file that already exists; default false). FormTxt must be open.', changes: false, run: async (p) => {
+    registerCommand({ id: 'report.run', params: ['template', 'sql', 'out', 'overwrite'], paths: ['out'], title: 'Run a report', description: 'Print a list report through FormTxt from the workbook database: FormTxt merges the rows into a document and writes a PDF. Params: template (FormTxt document id), sql, out (file to write), overwrite (true to replace a file that already exists; default false). FormTxt must be open.', changes: false, run: async (p) => {
       const template = typeof p?.template === 'string' ? p.template.trim() : '';
       if (!template) throw new Error('Name the FormTxt document with template=<id>.');
       const r = await api<{ file?: string | null; records?: number }>('POST', `/api/workbooks/${this.h.id()}/report`, { template, sql: typeof p?.sql === 'string' ? p.sql : '', ...(typeof p?.out === 'string' && p.out ? { out: p.out, overwrite: p.overwrite === true } : {}) });
