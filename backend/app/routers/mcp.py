@@ -242,10 +242,11 @@ async def wait_for_answer(rid: str, ask: dict, gone: Any) -> tuple[dict, str]:
 
 
 async def consent(client: str, cid: str = "", gone: Any = None, params: dict | None = None, tool: str = "run_command") -> str | None:
-    if agents.allowed() or tool in ALWAYS_TOOLS:
+    if tool not in NO_ALWAYS and (agents.allowed() or tool in ALWAYS_TOOLS):
         return None
     if time.monotonic() < _declined.get(tool, 0.0):
-        return f"The person chose not to allow {tool} just now. Ask them to allow it in the FormCel window or to turn on {SWITCH}, then retry."
+        hint = "" if tool in NO_ALWAYS else f" or to turn on {SWITCH}"
+        return f"The person chose not to allow {tool} just now. Ask them to allow it in the FormCel window{hint}, then retry."
     if not bridge.connected():
         return NO_WINDOW
     ask_id = bridge.request_id()

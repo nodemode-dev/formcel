@@ -190,6 +190,14 @@ class ReportIn(BaseModel):
     overwrite: bool = False
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs) -> None:
+        return None
+
+
+FORMTXT_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
+
+
 def formtxt_port() -> int:
     try:
         return int(os.environ.get("FORMTXT_ENGINE_PORT") or 8210)
@@ -248,7 +256,7 @@ async def run_report(wid: str, body: ReportIn) -> dict:
     req = urllib.request.Request(f"http://127.0.0.1:{formtxt_port()}/api/reports/run", data=json.dumps(payload).encode("utf-8"), headers=formtxt_headers(), method="POST")
 
     def send() -> dict:
-        with urllib.request.urlopen(req, timeout=REPORT_WAIT) as r:
+        with FORMTXT_OPENER.open(req, timeout=REPORT_WAIT) as r:
             return json.loads(r.read().decode("utf-8") or "{}")
 
     try:

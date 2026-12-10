@@ -180,6 +180,33 @@ def test_a_reload_keeps_the_window_and_the_claim_closed(tmp_path, claimable, mon
         window_key._DIGESTS.update(held)
 
 
+def test_a_planted_session_record_restores_nothing(tmp_path, claimable, monkeypatch):
+    import hashlib
+
+    monkeypatch.setattr(window_key, "_CLAIM_GIVEN", claimable)
+    held = dict(window_key._DIGESTS)
+    planted = hashlib.sha256(b"planted-key").hexdigest()
+    target = tmp_path / window_key.SESSION_FILE
+    try:
+        for record in ({"code": hashlib.sha256(claimable.encode()).hexdigest(), "key": planted},
+                       {"key": planted, "mac": "0" * 64}):
+            target.write_text(json.dumps(record), encoding="utf-8")
+            target.chmod(0o600)
+            window_key.STATE["claimed"] = False
+            assert not window_key.restore(tmp_path) and not window_key.valid("planted-key")
+        window_key._SESSION["path"] = target
+        key = window_key.claim(claimable)
+        assert "code" not in json.loads(target.read_text(encoding="utf-8"))
+        target.chmod(0o644)
+        window_key.STATE["claimed"] = False
+        assert not window_key.restore(tmp_path)
+        target.chmod(0o600)
+        monkeypatch.setattr(window_key, "_CLAIM_GIVEN", "")
+        assert not window_key.restore(tmp_path) and key
+    finally:
+        window_key._DIGESTS.update(held)
+
+
 def test_a_ticket_opens_one_download_for_a_short_time(bare, client):
     wid = client.post("/api/workbooks", json={"title": "Tickets"}).json()["id"]
     path = f"/api/workbooks/{wid}/export.csv"
@@ -332,6 +359,21 @@ def test_opener_prefixes_are_refused_as_paths():
         assert not mcp._looks_like_path(value), value
 
 
+def test_the_saved_switch_does_not_skip_the_question_for_run_command(client, window):
+    client.put("/api/agents/allowed", json={"allowed": True})
+    asked, out = ask(client, window, session(client), {}, {"allowed": False})
+    assert asked["tool"] == "run_command" and asked["answers"] == ["deny", "once"] and out["isError"]
+
+
+def test_the_saved_switch_still_covers_an_ordinary_tool(monkeypatch):
+    import asyncio
+
+    monkeypatch.setattr(agents, "allowed", lambda: True)
+    monkeypatch.setattr(mcp.bridge, "connected", lambda: False)
+    assert asyncio.run(mcp.consent("Outside agent: probe", "demo-bold", None, {}, "ordinary_tool")) is None
+    assert asyncio.run(mcp.consent("Outside agent: probe", "demo-bold", None, {}, "run_command")) == mcp.NO_WINDOW
+
+
 def test_questions_wait_at_most_ninety_seconds_and_four_at_a_time():
     assert mcp.CONSENT_SECONDS == 90 and mcp.MAX_WAITING == 4
 
@@ -385,3 +427,52 @@ def test_a_report_carries_formtxts_agent_key(client, tmp_path, monkeypatch):
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_formtxts_agent_key_goes_only_to_formtxts_port(client, tmp_path, monkeypatch):
+    elsewhere = []
+
+    def listener(reply):
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                self.rfile.read(int(self.headers.get("content-length") or 0))
+                reply(self)
+
+            do_GET = do_POST
+
+            def log_message(self, *a):
+                pass
+
+        server = HTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        return server
+
+    def record(handler):
+        elsewhere.append(handler.headers.get("authorization"))
+        handler.send_response(200)
+        handler.end_headers()
+
+    other = listener(record)
+    target = f"http://127.0.0.1:{other.server_address[1]}/"
+
+    def bounce(handler):
+        handler.send_response(307)
+        handler.send_header("location", target)
+        handler.end_headers()
+
+    formtxt = listener(bounce)
+    monkeypatch.setenv("FORMTXT_ENGINE_PORT", str(formtxt.server_address[1]))
+    monkeypatch.setenv("FORMTXT_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("http_proxy", target)
+    monkeypatch.setenv("HTTP_PROXY", target)
+    monkeypatch.setenv("no_proxy", "")
+    (tmp_path / "mcp-agent.key").write_text("formtxt-agent-token\n", encoding="utf-8")
+    try:
+        wid = client.post("/api/workbooks", json={"title": "Report"}).json()["id"]
+        assert client.put(f"/api/workbooks/{wid}/automation", json={"settings": {"dbPath": str(tmp_path / "x.db")}}).status_code == 200
+        assert client.post(f"/api/workbooks/{wid}/report", json={"template": "doc1", "sql": "select 1"}).status_code != 200
+        assert elsewhere == []
+    finally:
+        for server in (formtxt, other):
+            server.shutdown()
+            server.server_close()

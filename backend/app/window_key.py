@@ -7,6 +7,7 @@ import logging
 import os
 import re
 import secrets
+import stat
 import sys
 import time
 from collections.abc import Callable
@@ -71,11 +72,16 @@ def require(request: Request) -> None:
         raise HTTPException(403, REFUSED)
 
 
+def _record_mac(key_hex: str) -> str:
+    return hmac.new(CLAIM_CODE.encode("utf-8"), f"window-session\n{key_hex}".encode("utf-8"), hashlib.sha256).hexdigest()
+
+
 def _save() -> None:
     target = _SESSION["path"]
-    if target is None or not STATE["claimed"]:
+    if target is None or not STATE["claimed"] or not _CLAIM_GIVEN:
         return
-    record = {"code": _digest(CLAIM_CODE).hex(), "key": _DIGESTS["key"].hex()}
+    key_hex = _DIGESTS["key"].hex()
+    record = {"key": key_hex, "mac": _record_mac(key_hex)}
     temp = target.with_name(f".{SESSION_FILE}.{secrets.token_hex(6)}")
     try:
         fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -86,18 +92,30 @@ def _save() -> None:
         temp.unlink(missing_ok=True)
 
 
+def _private_file(target: Path) -> bool:
+    try:
+        info = os.lstat(target)
+    except OSError:
+        return False
+    owner = getattr(os, "getuid", None)
+    return stat.S_ISREG(info.st_mode) and (owner is None or info.st_uid == owner()) and (os.name == "nt" or stat.S_IMODE(info.st_mode) == 0o600)
+
+
 def restore(data: Path) -> bool:
     if not _CLAIM_GIVEN or stdout_mode():
         return False
     target = Path(data) / SESSION_FILE
     _SESSION["path"] = target
+    if not _private_file(target):
+        return False
     try:
         record = json.loads(target.read_text(encoding="utf-8"))
-        if not hmac.compare_digest(bytes.fromhex(record["code"]), _digest(CLAIM_CODE)):
+        key_hex, mac = str(record["key"]), str(record["mac"])
+        if not hmac.compare_digest(mac.encode("ascii", "replace"), _record_mac(key_hex).encode("ascii")):
             target.unlink(missing_ok=True)
             return False
-        _DIGESTS["key"] = bytes.fromhex(record["key"])
-    except (OSError, ValueError, KeyError, TypeError):
+        _DIGESTS["key"] = bytes.fromhex(key_hex)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return False
     STATE["claimed"] = True
     return True
