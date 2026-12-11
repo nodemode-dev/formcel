@@ -1176,3 +1176,10 @@ The shell writes the AppImage's menu entry before the window opens (src-tauri lo
 - logged: v0.50.0 · 2026-12-11
 
 `ui-scale.ts` is the family's file. `bootScale()` is the first statement of the entry module: in a browser tab it sets CSS `zoom` on the root from `formai.uiScale` before the app is built (and `#app` stays hidden until `app-ready`), and in the desktop app it does nothing because the shell has already zoomed the web view. `syncScale()` then copies the shell's saved scale into the page's storage, because the desktop window's origin has a new port every start. FormCel's text size (Accessibility) is not an interface scale: it changes the font tokens only, so it stays, and both can apply together.
+
+### Interface size in Preferences, the View menu and the palette
+- refers-to: src/ui/settings.ts :: `general` (Interface size); src/ui/menudefs.ts (View, Interface Size); src/main.ts (`view.ui-zoom-in`, `view.ui-zoom-out`, `view.ui-zoom-reset`)
+- kind: decision
+- logged: v0.50.0 · 2026-12-11
+
+Preferences, General has an Interface size group: the presets 75, 90, 100, 110, 125 and 150% and Custom in one list, and a custom value from 50 to 200% that is always shown (no row appears or goes, so the dialog never moves); both follow `formai:ui-scale`, so a change from the menu shows at once. View, Interface Size has Zoom In, Zoom Out and Actual Size, and the palette has them as Interface Zoom In, Interface Zoom Out and Interface Actual Size. No keys: Ctrl or Cmd with `+`, `-` and `0` are the sheet's insert rows, delete rows and hide columns, so `scaleChord` is not bound, and the sheet's own Zoom In, Zoom Out and Zoom to 100% keep their names beside the submenu. The window is English only, with no language tables, so there is nothing to translate.

@@ -13,6 +13,7 @@ import { icon, type IconName } from './icons';
 import { CHANGED, DEFAULT_AC, prefs, resetPrefs, updatePrefs, type Prefs } from './prefs';
 import { agentsPanel } from './agents-allow';
 import { desktopEntryStatus, setDesktopEntry } from './desktop-entry';
+import { setScale, syncScale, UI_SCALE_EVENT, UI_SCALE_PRESETS } from './ui-scale';
 import { assistantPanel, dictionaryPanel, extensionsPanel, externalPanel, folderPanel, lanPanel, pythonPanel, recoveryPanel, schedulerPanel, tokenPanel, type Panel } from './settings-engine';
 
 export interface SettingsHost {
@@ -220,6 +221,16 @@ export class SettingsDialog extends Dialog {
     });
     const accent = colorRow('Accent colour', (v) => this.change({ accent: v }), '#f97316');
     const density = selectRow('Density', [['', 'Standard'], ['compact', 'Compact'], ['comfortable', 'Comfortable']], (v) => this.change({ density: v as Prefs['density'] }));
+    const scaleRow = selectRow('Interface size', [...UI_SCALE_PRESETS.map((s) => [String(s), `${Math.round(s * 100)}%`] as const), ['custom', 'Custom']], (v) => {
+      if (v !== 'custom') void setScale(Number(v));
+    });
+    const customScale = numberRow('Custom interface size (50 to 200%)', 50, 200, 5, (v) => void setScale(v / 100));
+    const showScale = (scale: number): void => {
+      scaleRow.set(UI_SCALE_PRESETS.some((p) => Math.abs(p - scale) < 0.001) ? String(scale) : 'custom');
+      customScale.set(Math.round(scale * 100));
+    };
+    this.syncs.push(() => void syncScale().then(showScale));
+    document.addEventListener(UI_SCALE_EVENT, (e) => showScale((e as CustomEvent<{ scale: number }>).detail.scale));
     const reset = buttonRow('Reset every preference', 'Reset All Preferences...', () => undefined, 'danger');
     let armed = 0;
     reset.button.addEventListener('click', () => {
@@ -249,6 +260,7 @@ export class SettingsDialog extends Dialog {
       this.grp('Startup', this.reg(start, () => prefs().startScreen), note('When off, FormCel opens the workbook you used last, or a new blank one.')),
       menuGroup,
       this.grp('Appearance', this.reg(themeRow, () => theme()), this.reg(familyRow, () => familyThemeId()), this.reg(accent, () => prefs().accent), this.reg(density, () => prefs().density), note('The family theme is shared by every Form app on this computer. The light and high contrast themes bring their own accent colour.')),
+      this.grp('Interface size', scaleRow.el, customScale.el, note('Makes every part of the window larger or smaller: menus, ribbon, panels, the grid and its text. View, Interface Size has Zoom In, Zoom Out and Actual Size. The sheet\'s own zoom is separate and stays as it is.')),
       this.grp('Reset', reset.el, note('Preferences, the theme, text size, your shortcuts and remembered dialog positions go back to how FormCel comes. Workbooks are kept.')),
     ];
   }

@@ -98,6 +98,14 @@ export function excelMenus(): MenuDef[] {
         { cmd: 'view.zoom-in', label: 'Zoom In' },
         { cmd: 'view.zoom-out', label: 'Zoom Out' },
         { cmd: 'view.zoom-reset', label: 'Zoom to 100%' },
+        {
+          label: 'Interface Size',
+          items: [
+            { cmd: 'view.ui-zoom-in', label: 'Zoom In' },
+            { cmd: 'view.ui-zoom-out', label: 'Zoom Out' },
+            { cmd: 'view.ui-zoom-reset', label: 'Actual Size' },
+          ],
+        },
         '-',
         { cmd: 'view.timeline', label: 'Timeline View' },
         { cmd: 'view.access', label: 'Accessibility and Language' },
