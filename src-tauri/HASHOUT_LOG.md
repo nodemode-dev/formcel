@@ -17,3 +17,10 @@ A failed start (engine missing, not started, stopped, a wait that ran out, the w
 - logged: v0.50.0 · 2026-12-11
 
 An update installed while FormCel ran, or while an engine outlived its window, stopped with a file-in-use error on `formcel-engine.exe` (the `externalBin` sidecar, installed without its target triple). Both hooks run `"$SYSDIR\taskkill.exe" /F /T /IM formcel-engine.exe` (the full path, so a `taskkill` elsewhere on PATH is never run), drop its exit code with `Pop $0` (none running is not an error) and wait 800 ms for Windows to let go of the file. Same as formpdf. The MSI build has no hook; it is not changed.
+
+### src/system_wayland.rs, src/main.rs · the AppImage uses the system's Wayland libraries
+- refers-to: src/system_wayland.rs (use_system_wayland), src/main.rs (main)
+- kind: decision
+- logged: v0.50.0 · 2026-12-11
+
+Copied from the family's file (FormVis 2.10.1) with the variable and the message named for FormCel: `FORMCEL_BUNDLED_WAYLAND=1` keeps the AppImage's own copies, and a failed restart says `formcel: ...` on stderr and goes on. It is the first call in `main()` on Linux, before `reveal::mark_launch`, because it may start the program once more with the system's libwayland files in `LD_PRELOAD`; FormCel has no subcommand that must run before it. It does nothing outside an AppImage, so the deb is not affected.

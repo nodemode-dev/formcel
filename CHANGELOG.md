@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: Linux AppImage no longer crashes at start on Wayland desktops; it uses the system's Wayland libraries when present; FORMCEL_BUNDLED_WAYLAND=1 keeps the AppImage's own copies; deb, rpm and Flatpak are not affected.
+
 ## 0.49.0 · 2026-11-30
 
 Menus stay under the menu bar, never take more than three quarters of the window, and show when more rows are below.
