@@ -13,7 +13,7 @@ from . import agent_lookup, agents, terminal
 
 log = logging.getLogger("formcel.claude_code")
 KEEP_ENV = agent_lookup.KEEP_ENV
-OVERRIDES = {"claude": ("FORMCEL_CLAUDE_BIN",), "codex": ("FORMCEL_CODEX_BIN",), "cursor": ("FORMCEL_CURSOR_BIN",), "antigravity": ("FORMCEL_ANTIGRAVITY_BIN",)}
+OVERRIDES = {"claude": ("FORMCEL_CLAUDE_BIN",), "codex": ("FORMCEL_CODEX_BIN",), "cursor": ("FORMCEL_CURSOR_BIN",), "antigravity": ("FORMCEL_ANTIGRAVITY_BIN",), "grok": ("FORMCEL_GROK_BIN",)}
 SHELL_WAIT = 10.0
 CHECK_WAIT = 15.0
 OTHERWISE = ""

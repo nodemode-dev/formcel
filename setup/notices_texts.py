@@ -20,7 +20,7 @@ in the window), and the bundled fonts, dictionary and map data. NOTICE.md is
 the human ledger with the reason each component is there.
 
 FormCel downloads no third-party binary. Tesseract OCR and the agent programs
-in the terminal dock (Claude Code, Codex, Cursor, Antigravity) are used only
+in the terminal dock (Claude Code, Codex, Cursor, Antigravity, Grok) are used only
 when the person has installed them, keep their own licences, and are not part
 of FormCel.
 

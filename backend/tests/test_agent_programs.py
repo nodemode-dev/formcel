@@ -31,7 +31,7 @@ STAND_IN_NODE = """#!/bin/sh
 export STANDIN_NODE=yes
 script="$1"; shift; exec /bin/sh "$script" "$@"
 """
-NAMES = {"claude": "claude", "codex": "codex", "cursor": "cursor-agent", "antigravity": "agy"}
+NAMES = {"claude": "claude", "codex": "codex", "cursor": "cursor-agent", "antigravity": "agy", "grok": "grok"}
 
 
 def stand_in(folder, name):
@@ -59,7 +59,7 @@ def dock_start(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("SHELL", str(shell))
     monkeypatch.setenv("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
-    for name in ("FORMCEL_CLAUDE_BIN", "FORMCEL_CODEX_BIN", "FORMCEL_CURSOR_BIN", "FORMCEL_ANTIGRAVITY_BIN", "NPM_CONFIG_PREFIX", "npm_config_prefix", "PNPM_HOME", "VOLTA_HOME", "BUN_INSTALL", "NVM_SYMLINK"):
+    for name in ("FORMCEL_CLAUDE_BIN", "FORMCEL_CODEX_BIN", "FORMCEL_CURSOR_BIN", "FORMCEL_ANTIGRAVITY_BIN", "FORMCEL_GROK_BIN", "NPM_CONFIG_PREFIX", "npm_config_prefix", "PNPM_HOME", "VOLTA_HOME", "BUN_INSTALL", "NVM_SYMLINK"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(agent_lookup, "system_folders", lambda platform=None: [])
     monkeypatch.setitem(agent_programs._cache, "value", None)
@@ -89,7 +89,7 @@ def programs(tmp_path, monkeypatch):
 @pytest.mark.skipif(os.name == "nt", reason="stand-ins are shell scripts")
 def test_the_status_says_what_is_installed(plain_path, client):
     agents_now = client.get("/api/claude-code/status").json()["agents"]
-    assert {k: v["installed"] for k, v in agents_now.items()} == {"codex": False, "cursor": False, "antigravity": False}
+    assert {k: v["installed"] for k, v in agents_now.items()} == {"codex": False, "cursor": False, "antigravity": False, "grok": False}
     assert agents_now["codex"]["install"] and agents_now["cursor"]["install"]
 
 
@@ -145,7 +145,7 @@ def talkers(tmp_path, monkeypatch):
 @pytest.mark.skipif(os.name == "nt", reason="stand-ins are shell scripts")
 def test_one_call_reports_every_agent_program(talkers, client):
     now = client.get("/api/agents/status?fresh=true").json()
-    assert set(now) == {"claude", "codex", "cursor", "antigravity"}
+    assert set(now) == {"claude", "codex", "cursor", "antigravity", "grok"}
     assert (now["codex"]["installed"], now["codex"]["version"], now["codex"]["signedIn"]) == (True, "0.99.0", True)
     assert (now["cursor"]["installed"], now["cursor"]["version"], now["cursor"]["signedIn"]) == (True, "2026.11.01-abc123", False)
     assert now["codex"]["install"] == agent_programs.PROGRAMS["codex"]["install"]
@@ -213,26 +213,27 @@ def test_programs_under_a_known_folder_are_found_from_a_dock_start(dock_start, c
     node_style(dock_start / ".nvm" / "versions" / "node" / "v22.3.0" / "bin", "codex")
     for kind in ("cursor", "antigravity"):
         node_style(dock_start / ".local" / "bin", NAMES[kind])
+    node_style(dock_start / ".grok" / "bin", "grok")
     now = told(client)
-    assert {k: (v["installed"], v["finding"], v["how"], v["version"]) for k, v in now.items()} == {k: (True, "runs", "folder", "1.2.3") for k in ("codex", "cursor", "antigravity")}
+    assert {k: (v["installed"], v["finding"], v["how"], v["version"]) for k, v in now.items()} == {k: (True, "runs", "folder", "1.2.3") for k in ("codex", "cursor", "antigravity", "grok")}
     assert now["codex"]["path"] == str(dock_start / ".nvm" / "versions" / "node" / "v22.3.0" / "bin" / "codex")
     assert now["antigravity"]["title"] == "Antigravity" and now["antigravity"]["signedIn"] is None
 
 
 @pytest.mark.skipif(os.name == "nt", reason="stand-ins are shell scripts")
 def test_programs_on_the_shell_path_are_found_from_a_dock_start(dock_start, tmp_path, client):
-    for kind in ("codex", "cursor", "antigravity"):
+    for kind in ("codex", "cursor", "antigravity", "grok"):
         node_style(tmp_path / "elsewhere" / "bin", NAMES[kind])
     (dock_start / ".zshrc-path").write_text(str(tmp_path / "elsewhere" / "bin"))
     now = told(client)
-    assert {k: (v["finding"], v["how"]) for k, v in now.items()} == {k: ("runs", "shell") for k in ("codex", "cursor", "antigravity")}
+    assert {k: (v["finding"], v["how"]) for k, v in now.items()} == {k: ("runs", "shell") for k in ("codex", "cursor", "antigravity", "grok")}
     assert now["cursor"]["said"] == f"Cursor is at {tmp_path / 'elsewhere' / 'bin' / 'cursor-agent'} (your shell's PATH)."
 
 
 @pytest.mark.skipif(os.name == "nt", reason="stand-ins are shell scripts")
 def test_a_missing_program_says_where_it_looked(client):
     now = told(client)
-    for kind, title in (("codex", "Codex"), ("cursor", "Cursor"), ("antigravity", "Antigravity")):
+    for kind, title in (("codex", "Codex"), ("cursor", "Cursor"), ("antigravity", "Antigravity"), ("grok", "Grok")):
         assert (now[kind]["installed"], now[kind]["finding"], now[kind]["path"]) == (False, "missing", None)
         assert now[kind]["looked"][0] == "PATH (/usr/bin:/bin:/usr/sbin:/sbin)" and "your shell (zsh, login and interactive)" in now[kind]["looked"]
         assert now[kind]["said"].startswith(f"{title} was not found. Looked in: PATH (/usr/bin:/bin:/usr/sbin:/sbin); ")

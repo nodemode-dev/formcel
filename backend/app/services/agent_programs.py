@@ -13,8 +13,10 @@ PROGRAMS = {
     "codex": {"bin": "codex", "title": "Codex", "install": "npm install -g @openai/codex", "keys": ("OPENAI_API_KEY", "CODEX_API_KEY"), "ask": ("login", "status")},
     "cursor": {"bin": "cursor-agent", "title": "Cursor", "install": "curl https://cursor.com/install -fsS | bash", "keys": ("CURSOR_API_KEY",), "ask": ("status",)},
     "antigravity": {"bin": "agy", "title": "Antigravity", "install": agent_lookup.install("antigravity"), "keys": (), "ask": ()},
+    "grok": {"bin": "grok", "title": "Grok", "install": agent_lookup.install("grok"), "keys": (), "ask": ()},
 }
-TABS = ("codex", "cursor", "antigravity")
+TABS = ("codex", "cursor", "antigravity", "grok")
+OWN_FOLDER = ("antigravity", "grok")
 MCP_URL_VAR = "FORMCEL_MCP_URL"
 TAB_SERVER = "formcel_tab"
 _ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
@@ -98,7 +100,7 @@ def open_terminal(kind: str, port: int, cols: int, rows: int, document_folder: s
     argv = agent_lookup.start_argv(tab_command(kind, path, port))
     token = agents.mint(uuid.uuid4().hex)
     env = claude_code.terminal_env(path, token, {MCP_URL_VAR: f"http://127.0.0.1:{port}/mcp"})
-    own = tab_folder(kind) if kind == "antigravity" else None
+    own = tab_folder(kind) if kind in OWN_FOLDER else None
     folder = str(own) if own else claude_code.workdir(document_folder) if document_folder else str(config.DATA_DIR)
     if kind == "cursor":
         cursor_config(folder, port)
@@ -123,7 +125,14 @@ def tab_folder(kind: str) -> Path:
 
 
 def _mcp_file(folder: Path) -> Path:
-    return folder / ".agents" / "mcp_config.json"
+    return folder / ".mcp.json" if folder.name == "grok" else folder / ".agents" / "mcp_config.json"
+
+
+def _entry(folder: Path, port: int, token: str) -> dict:
+    url = f"http://127.0.0.1:{port}/mcp"
+    if folder.name == "grok":
+        return {"type": "http", "url": url, "headers": {agents.INAPP_HEADER: token}}
+    return {"serverUrl": url, "headers": {agents.INAPP_HEADER: token}}
 
 
 def _servers(path: Path) -> dict:
@@ -147,7 +156,7 @@ def _replace(path: Path, data: dict) -> None:
 def write_tab_entry(folder: Path, port: int, token: str) -> None:
     path = _mcp_file(folder)
     data = _servers(path)
-    data.setdefault("mcpServers", {})[TAB_SERVER] = {"serverUrl": f"http://127.0.0.1:{port}/mcp", "headers": {agents.INAPP_HEADER: token}}
+    data.setdefault("mcpServers", {})[TAB_SERVER] = _entry(folder, port, token)
     _replace(path, data)
 
 
