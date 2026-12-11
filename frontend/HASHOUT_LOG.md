@@ -1156,6 +1156,13 @@ All three close on window resize, so the cap follows the window height. Left as 
 
 Copied whole from the family's 2.3.0 (15 files, every hash in MANIFEST.json equal). 2.3.0 adds Grok as a program the panel knows, an Install button in the More agents row and in Claude Code's not-installed note when the adapter gives `install`, and opens Claude Code (else a shell) when the panel opens with no tab and Chat was not the last tab. FormCel carries no translations of the module's sentences, so the new and changed words need nothing here. `setup/agents.py` `DOCK.tabs` lists `grok`, and `agents/manifest.json` was written by the sync.
 
+### The shared panel module is 2.3.1
+- refers-to: src/dock/dock.ts, CONTRACT.md, MANIFEST.json
+- kind: bug-fix
+- logged: v0.50.0 · 2026-12-11
+
+Copied whole again from the family's 2.3.1: the Install button in the More agents row and the one in Claude Code's not-installed note now carry the adapter's `classes.button` too, so they draw as FormCel's buttons. FormCel records the module version only in `MANIFEST.json`; `./formcel agents check` and `tests/test_dock_module.py` pass.
+
 ### Grok and the install buttons on FormCel's side of the dock
 - refers-to: src/dock-adapter.ts :: `formcelDock` (`tabs`, `install`); src/ui/dock-api.ts :: `AgentProgram`, `installAgent`, `agentStatus`; src/ui/dock-mount.ts :: `INSTALLS`; src/ui/menudefs.ts (Window, Install Agent Program); src/automation/bridge.ts :: `WINDOW_ONLY`
 - kind: decision
