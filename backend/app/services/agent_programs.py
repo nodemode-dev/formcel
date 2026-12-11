@@ -67,11 +67,23 @@ def report(fresh: bool = False) -> dict:
     return out
 
 
-def tab_command(kind: str, path: str, port: int) -> list[str]:
+def tab_command(kind: str, path: str, port: int, plain: bool = False) -> list[str]:
     if kind != "codex":
         return [path]
+    if plain:
+        return [path, "-c", f"mcp_servers.{TAB_SERVER}.url=http://127.0.0.1:{port}/mcp",
+                "-c", f"mcp_servers.{TAB_SERVER}.env_http_headers.{agents.INAPP_HEADER}={agents.INAPP_VAR}"]
     return [path, "-c", f'mcp_servers.{TAB_SERVER}.url="http://127.0.0.1:{port}/mcp"',
             "-c", f'mcp_servers.{TAB_SERVER}.env_http_headers={{"{agents.INAPP_HEADER}"="{agents.INAPP_VAR}"}}']
+
+
+def tab_argv(kind: str, path: str, port: int) -> list[str]:
+    try:
+        return agent_lookup.start_argv(tab_command(kind, path, port))
+    except agent_lookup.CommandLineRefused:
+        if kind != "codex" or not agent_lookup.windows():
+            raise
+    return agent_lookup.start_argv(tab_command(kind, path, port, plain=True))
 
 
 def cursor_config(folder: str, port: int) -> None:
@@ -97,7 +109,7 @@ def open_terminal(kind: str, port: int, cols: int, rows: int, document_folder: s
     if found.state != "runs":
         raise LookupError(claude_code.said(found))
     path = found.path
-    argv = agent_lookup.start_argv(tab_command(kind, path, port))
+    argv = tab_argv(kind, path, port)
     token = agents.mint(uuid.uuid4().hex)
     env = claude_code.terminal_env(path, token, {MCP_URL_VAR: f"http://127.0.0.1:{port}/mcp"})
     own = tab_folder(kind) if kind in OWN_FOLDER else None
