@@ -10,3 +10,10 @@ FormCel starts its engine with the standard library's process start, so this fol
 A failed start (engine missing, not started, stopped, a wait that ran out, the window not opened) is shown in a window of FormCel's own, the owner's D4: no dialog crate. The page is `frontend/public/failure.html`, bundled with the app, never served by the engine. The shell hands it the sentence, the engine's last 12 lines (the key line never), the exit code and the log's path as data in an initialization script, so the text is in the page before its first paint; the window is made hidden in the theme's background colour and shown when the page has loaded (or after 2 seconds), then the loading window closes and the engine is ended. Its Close button, Escape and the window's own close end the app with exit code 1. If the window cannot be made, the text goes to standard error and the app exits. The splash's five second failure line is gone.
 
 `windows-sys` 0.61.2 is the version already in the lock; the one line in the app's own entry was added by hand and proved with `cargo update --workspace` on the old lock in a scratch folder (diff empty).
+
+### windows/hooks.nsh, tauri.conf.json · the installer stops the engine before it replaces files
+- refers-to: windows/hooks.nsh (NSIS_HOOK_PREINSTALL, NSIS_HOOK_PREUNINSTALL), tauri.conf.json (bundle.windows.nsis.installerHooks)
+- kind: decision
+- logged: v0.50.0 · 2026-12-11
+
+An update installed while FormCel ran, or while an engine outlived its window, stopped with a file-in-use error on `formcel-engine.exe` (the `externalBin` sidecar, installed without its target triple). Both hooks run `"$SYSDIR\taskkill.exe" /F /T /IM formcel-engine.exe` (the full path, so a `taskkill` elsewhere on PATH is never run), drop its exit code with `Pop $0` (none running is not an error) and wait 800 ms for Windows to let go of the file. Same as formpdf. The MSI build has no hook; it is not changed.

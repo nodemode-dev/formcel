@@ -42,7 +42,7 @@
     "resources": { "../LICENSE": "LICENSE", "../NOTICE.md": "NOTICE.md", "../THIRD-PARTY-NOTICES.txt": "THIRD-PARTY-NOTICES.txt" },
     "windows": {
       "webviewInstallMode": { "type": "downloadBootstrapper" },
-      "nsis": { "installMode": "currentUser", "displayLanguageSelector": false },
+      "nsis": { "installMode": "currentUser", "displayLanguageSelector": false, "installerHooks": "./windows/hooks.nsh" },
       "wix": { "language": "en-US" }
     },
     "macOS": {
