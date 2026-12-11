@@ -25,7 +25,7 @@ REGISTRY = "formcel"
 MANIFEST = os.path.join(ROOT, "agents", "manifest.json")
 MCP_SOURCE = os.path.join(ROOT, "backend", "app", "routers", "mcp.py")
 STDIO_SOURCE = os.path.join(ROOT, "setup", "mcp_stdio.py")
-DOCK = {"present": True, "positions": ["bottom", "right"], "tabs": ["chat", "shell", "claude", "codex", "cursor", "antigravity", "agent"]}
+DOCK = {"present": True, "positions": ["bottom", "right"], "tabs": ["chat", "shell", "claude", "codex", "cursor", "antigravity", "grok", "agent"]}
 DOCK_DIR = os.path.join(ROOT, "frontend", "src", "dock")
 DOCK_MANIFEST = os.path.join(DOCK_DIR, "MANIFEST.json")
 
@@ -51,6 +51,7 @@ LOOKUP = os.path.join(ROOT, "backend", "app", "services", "agent_lookup.py")
 LOOKUP_REL = "backend/app/services/agent_lookup.py"
 LOOKUP_HASHES = {
     "1.1.0": "313fcd40541199c920314516026a0b225aeb4915e9a5dc26bf51d1ba05f1da8e",
+    "1.2.0": "83cce4f6826747d70ade7f0340e69602187ca27b8e386e0f913ac06b5bfd911b",
 }
 
 

@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.50.0 · 2026-12-11
+
+The FormAI suite release: Grok joins the dock, every agent program can be installed with one click, Windows starts each of them safely, 26 themes, an interface size, and the AppImage in your applications menu.
+
+Added
+
+- Grok (xAI's Grok Build) is the fifth agent program in the terminal dock, next to Claude Code, Codex, Cursor and Antigravity. A Grok tab gets FormCel's tools through its own `.mcp.json`, which is removed again when the tab closes.
+- Install buttons: a program that is not on this computer gets an Install button in the dock, and Window, Install Agent Program lists all five. One click runs the maker's own installer in a dock tab with the command shown; when it ends, the dock opens the program.
+- When the dock opens with no tab, it opens Claude Code (or a shell when Claude Code is not installed). The shared dock is version 2.3.1.
+- 26 themes, among them FORM-DARK, a true black AMOLED Black and new light themes (Paper, Mist, Sage and Blossom). A new install starts in FORM-DARK with the green accent `#3ecf8e`. If you already chose a theme or an accent, nothing changes for you; the new themes are in Preferences, General, Appearance whenever you want them.
+- Text on accent-coloured buttons and tabs turns black or white by itself, so it stays readable on any accent.
+- Interface size in Preferences, General: 75, 90, 100, 110, 125 or 150%, or any value from 50 to 200%. View, Interface Size has Zoom In, Zoom Out and Actual Size. The sheet's own zoom is separate. In the desktop app the size is applied before the window shows.
+- Linux AppImage: FormCel adds itself to your applications menu, with its icon, the first time it starts. A notice says so and offers Remove, and Preferences, General has a switch to turn it off at any time.
+
+Fixed
+
+- Linux AppImage no longer crashes at start on Wayland desktops; it uses the system's Wayland libraries when present; FORMCEL_BUNDLED_WAYLAND=1 keeps the AppImage's own copies; deb, rpm and Flatpak are not affected.
+- Windows: Claude Code tabs and Chat no longer put their connection settings and note on the command line; they go in private files, and a first message that the command interpreter would refuse is typed into the tab when it is ready. Codex gets its connection settings in a form the command interpreter passes unchanged. Paths with spaces fall back to their short names (the shared finder is 1.2.0).
+- Windows: a shell tab starts your shell (COMSPEC, else PowerShell) in its folder even when that folder's path has spaces.
+- Windows: the installer stops a running FormCel engine before it replaces or removes files.
+- The page FormCel shows when its engine could not start has a readable button.
+
 ## 0.49.0 · 2026-11-30
 
 Menus stay under the menu bar, never take more than three quarters of the window, and show when more rows are below.

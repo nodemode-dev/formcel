@@ -98,6 +98,14 @@ export function excelMenus(): MenuDef[] {
         { cmd: 'view.zoom-in', label: 'Zoom In' },
         { cmd: 'view.zoom-out', label: 'Zoom Out' },
         { cmd: 'view.zoom-reset', label: 'Zoom to 100%' },
+        {
+          label: 'Interface Size',
+          items: [
+            { cmd: 'view.ui-zoom-in', label: 'Zoom In' },
+            { cmd: 'view.ui-zoom-out', label: 'Zoom Out' },
+            { cmd: 'view.ui-zoom-reset', label: 'Actual Size' },
+          ],
+        },
         '-',
         { cmd: 'view.timeline', label: 'Timeline View' },
         { cmd: 'view.access', label: 'Accessibility and Language' },
@@ -354,6 +362,16 @@ export function excelMenus(): MenuDef[] {
         { cmd: 'claude-chat', label: 'Chat with Claude' },
         { cmd: 'terminal-toggle', label: 'Terminal', keys: 'Mod+J' },
         { cmd: 'terminal-new', label: 'New Terminal' },
+        {
+          label: 'Install Agent Program',
+          items: [
+            { cmd: 'terminal-install-claude', label: 'Install Claude Code' },
+            { cmd: 'terminal-install-codex', label: 'Install Codex' },
+            { cmd: 'terminal-install-cursor', label: 'Install Cursor' },
+            { cmd: 'terminal-install-antigravity', label: 'Install Antigravity' },
+            { cmd: 'terminal-install-grok', label: 'Install Grok' },
+          ],
+        },
         '-',
         { cmd: 'view.freeze-panes', label: 'Freeze Panes' },
         { cmd: 'view.unfreeze', label: 'Unfreeze Panes' },

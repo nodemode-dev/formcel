@@ -64,7 +64,7 @@
 .fc-home-hero-actions { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-2); min-width: 210px; }
 .fc-home-action { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 6px 0 12px; border: 1px solid var(--border-color); border-radius: 9px; background: var(--bg-tertiary); color: var(--text-primary); font: inherit; font-size: 13px; white-space: nowrap; cursor: pointer; }
 .fc-home-action .fc-icon { --icon-box: 18px; --icon-size: 16px; }
-.fc-home-action.is-primary { border-color: var(--accent-color); background: var(--accent-color); color: #fff; }
+.fc-home-action.is-primary { border-color: var(--accent-color); background: var(--accent-color); color: var(--accent-contrast); }
 .fc-home-action.is-ghost { border-color: transparent; background: transparent; color: var(--text-secondary); }
 .fc-home-action:hover { filter: brightness(1.08); }
 .fc-home-action:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
@@ -170,7 +170,7 @@
 
 .fc-btn .fc-icon { --icon-box: 18px; --icon-size: 15px; }
 .fc-btn:hover { background: var(--bg-tertiary); }
-.fc-btn-primary { background: var(--accent-color); border-color: var(--accent-color); color: #fff; }
+.fc-btn-primary { background: var(--accent-color); border-color: var(--accent-color); color: var(--accent-contrast); }
 .fc-btn-primary:hover { background: var(--accent-color-hover); }
 .fc-btn-ghost { border-color: transparent; background: transparent; color: var(--text-secondary); }
 .fc-btn-danger { color: var(--bad); }

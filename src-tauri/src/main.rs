@@ -11,12 +11,17 @@ use tauri::{Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 use engine_start::{Failure, Heard, Tail};
 
+#[cfg(target_os = "linux")]
+mod desktop_entry;
 mod engine_start;
 mod packaged;
 mod reveal;
 mod system_fonts;
+#[cfg(target_os = "linux")]
+mod system_wayland;
 mod text_edit;
 mod traffic_lights;
+mod ui_scale;
 #[cfg(windows)]
 mod win_job;
 
@@ -25,6 +30,39 @@ const MIN_SIZE: (f64, f64) = (800.0, 520.0);
 const SCREEN_FRACTION: f64 = 0.9;
 
 static FAILURE_SHOWN: AtomicBool = AtomicBool::new(false);
+
+#[cfg(target_os = "linux")]
+const DESKTOP: desktop_entry::Spec = desktop_entry::Spec {
+    id: "ai.nodemode.formcel",
+    name: "FormCel",
+    comment: "Spreadsheets on your own machine, with Excel files in and out.",
+    categories: "Office;Spreadsheet;",
+};
+
+#[cfg(target_os = "linux")]
+#[tauri::command]
+fn desktop_entry_status(app: tauri::AppHandle, state: tauri::State<'_, desktop_entry::DesktopEntry>) -> desktop_entry::Status {
+    desktop_entry::status(&app, &state, &DESKTOP)
+}
+
+#[cfg(target_os = "linux")]
+#[tauri::command]
+fn desktop_entry_set(app: tauri::AppHandle, on: bool) -> Result<desktop_entry::Outcome, String> {
+    desktop_entry::set_enabled(&app, &DESKTOP, on)
+}
+
+#[cfg(not(target_os = "linux"))]
+#[tauri::command]
+fn desktop_entry_status() -> serde_json::Value {
+    serde_json::json!({ "outcome": "none", "appimage": false, "enabled": false, "path": "" })
+}
+
+#[cfg(not(target_os = "linux"))]
+#[tauri::command]
+fn desktop_entry_set(on: bool) -> serde_json::Value {
+    let _ = on;
+    serde_json::json!({ "outcome": "none", "appimage": false, "enabled": false, "path": "" })
+}
 
 struct Engine(Mutex<Option<Child>>);
 
@@ -196,6 +234,7 @@ fn open_main(app: &tauri::AppHandle, port: u16, key: Option<String>) -> bool {
     #[cfg(target_os = "macos")]
     let builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
     let builder = builder.on_page_load(|window, payload| {
+        ui_scale::apply(window.as_ref());
         if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
             traffic_lights::place(&window.as_ref().window());
         }
@@ -211,8 +250,13 @@ fn open_main(app: &tauri::AppHandle, port: u16, key: Option<String>) -> bool {
 }
 
 fn main() {
+    #[cfg(target_os = "linux")]
+    system_wayland::use_system_wayland();
     reveal::mark_launch();
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "linux")]
+    let builder = builder.manage(desktop_entry::DesktopEntry::default());
+    let app = builder
         .on_window_event(|window, event| {
             if window.label() == engine_start::FAILURE_LABEL && matches!(event, WindowEvent::Destroyed) {
                 kill_engine(window.app_handle());
@@ -225,10 +269,12 @@ fn main() {
                 traffic_lights::place(window);
             }
         })
-        .invoke_handler(tauri::generate_handler![traffic_lights::set_window_title, reveal::app_ready, text_edit::text_edit, system_fonts::system_fonts, failure_close])
+        .invoke_handler(tauri::generate_handler![traffic_lights::set_window_title, reveal::app_ready, text_edit::text_edit, system_fonts::system_fonts, failure_close, desktop_entry_status, desktop_entry_set, ui_scale::ui_scale_get, ui_scale::ui_scale_set])
         .manage(Engine(Mutex::new(None)))
         .setup(|app| {
             let handle = app.handle().clone();
+            #[cfg(target_os = "linux")]
+            desktop_entry::sync(&handle, &DESKTOP);
             reveal::round_splash(&handle);
             let (child, rx, tail) = match spawn_engine() {
                 Ok(started) => started,

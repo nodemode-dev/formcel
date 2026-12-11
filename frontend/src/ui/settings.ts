@@ -2,7 +2,7 @@ import { RULES, type CalcMode } from '../engine/calc';
 import { el, setText } from '../automation/dom';
 import type { Grid } from '../grid/grid';
 import { rebaseTheme, setTextSize, setTheme, textSize, theme, type TextSize, type ThemeName } from './a11y';
-import { FAMILY_THEMES, familyThemeId, setFamilyTheme } from './family-themes';
+import { DEFAULT_ACCENT, familyThemeId, offeredThemes, setFamilyTheme } from './family-themes';
 import { applyAccent, applyGrid, applyRoot } from './apply';
 import type { Calc } from './calc';
 import { listCommands, registerCommand, runCommand } from './commands';
@@ -12,6 +12,8 @@ import { Dialog } from './dialog';
 import { icon, type IconName } from './icons';
 import { CHANGED, DEFAULT_AC, prefs, resetPrefs, updatePrefs, type Prefs } from './prefs';
 import { agentsPanel } from './agents-allow';
+import { desktopEntryStatus, setDesktopEntry } from './desktop-entry';
+import { setScale, syncScale, UI_SCALE_EVENT, UI_SCALE_PRESETS } from './ui-scale';
 import { assistantPanel, dictionaryPanel, extensionsPanel, externalPanel, folderPanel, lanPanel, pythonPanel, recoveryPanel, schedulerPanel, tokenPanel, type Panel } from './settings-engine';
 
 export interface SettingsHost {
@@ -210,15 +212,25 @@ export class SettingsDialog extends Dialog {
       setTheme(v as ThemeName);
       applyAccent();
     });
-    const familyRow = selectRow('Family theme', FAMILY_THEMES.map(([id, label]) => [id, label] as const), (v) => {
+    const familyRow = selectRow('Family theme', offeredThemes(), (v) => {
       setTheme('dark');
       setFamilyTheme(v);
       rebaseTheme();
       applyAccent();
       themeRow.set('dark');
     });
-    const accent = colorRow('Accent colour', (v) => this.change({ accent: v }), '#f97316');
+    const accent = colorRow('Accent colour', (v) => this.change({ accent: v }), DEFAULT_ACCENT);
     const density = selectRow('Density', [['', 'Standard'], ['compact', 'Compact'], ['comfortable', 'Comfortable']], (v) => this.change({ density: v as Prefs['density'] }));
+    const scaleRow = selectRow('Interface size', [...UI_SCALE_PRESETS.map((s) => [String(s), `${Math.round(s * 100)}%`] as const), ['custom', 'Custom']], (v) => {
+      if (v !== 'custom') void setScale(Number(v));
+    });
+    const customScale = numberRow('Custom interface size (50 to 200%)', 50, 200, 5, (v) => void setScale(v / 100));
+    const showScale = (scale: number): void => {
+      scaleRow.set(UI_SCALE_PRESETS.some((p) => Math.abs(p - scale) < 0.001) ? String(scale) : 'custom');
+      customScale.set(Math.round(scale * 100));
+    };
+    this.syncs.push(() => void syncScale().then(showScale));
+    document.addEventListener(UI_SCALE_EVENT, (e) => showScale((e as CustomEvent<{ scale: number }>).detail.scale));
     const reset = buttonRow('Reset every preference', 'Reset All Preferences...', () => undefined, 'danger');
     let armed = 0;
     reset.button.addEventListener('click', () => {
@@ -235,11 +247,20 @@ export class SettingsDialog extends Dialog {
       location.reload();
     });
     this.syncs.push(() => name.set(this.host.userName()));
+    const menuEntry = toggleRow('Add to the applications menu (AppImage)', (v) => void setDesktopEntry(v));
+    const menuGroup = this.grp('Applications menu', menuEntry.el, note('FormCel adds itself to your desktop\'s applications menu, with its icon, when it runs as an AppImage. Turning this off removes the entry and keeps it off.'));
+    menuGroup.hidden = true;
+    this.syncs.push(() => void desktopEntryStatus(true).then((s) => {
+      if (menuGroup.hidden !== !s?.appimage) menuGroup.hidden = !s?.appimage;
+      if (s?.appimage) menuEntry.set(s.enabled);
+    }));
     return [
       this.grp('User', name.el),
       this.grp('New workbooks', this.reg(font, () => prefs().defaultFont), this.reg(size, () => String(prefs().defaultSize)), this.reg(view, () => prefs().defaultView), this.reg(sheets, () => prefs().newSheets), note('The font and size set how cells without their own font are drawn. A workbook opened in Page Break Preview shows its printed pages from the start.')),
       this.grp('Startup', this.reg(start, () => prefs().startScreen), note('When off, FormCel opens the workbook you used last, or a new blank one.')),
+      menuGroup,
       this.grp('Appearance', this.reg(themeRow, () => theme()), this.reg(familyRow, () => familyThemeId()), this.reg(accent, () => prefs().accent), this.reg(density, () => prefs().density), note('The family theme is shared by every Form app on this computer. The light and high contrast themes bring their own accent colour.')),
+      this.grp('Interface size', scaleRow.el, customScale.el, note('Makes every part of the window larger or smaller: menus, ribbon, panels, the grid and its text. View, Interface Size has Zoom In, Zoom Out and Actual Size. The sheet\'s own zoom is separate and stays as it is.')),
       this.grp('Reset', reset.el, note('Preferences, the theme, text size, your shortcuts and remembered dialog positions go back to how FormCel comes. Workbooks are kept.')),
     ];
   }

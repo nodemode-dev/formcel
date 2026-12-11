@@ -845,12 +845,13 @@ dependencies = [
 
 [[package]]
 name = "formcel-desktop"
-version = "0.49.0"
+version = "0.50.0"
 dependencies = [
  "fontdb",
  "objc2",
  "objc2-app-kit",
  "objc2-foundation",
+ "serde",
  "serde_json",
  "tauri",
  "tauri-build",

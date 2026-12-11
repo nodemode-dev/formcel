@@ -108,6 +108,8 @@
 .fc-secbar-ic { display: inline-flex; color: var(--warn); }
 .fc-secbar-t { flex: 1; min-width: 0; }
 .fc-secbar .fc-btn[hidden] { display: none; }
+.fc-secbar.fc-entrybar { border-bottom-color: var(--border-color); background: color-mix(in srgb, var(--accent-color) 12%, var(--bg-secondary)); }
+.fc-entrybar .fc-secbar-ic { color: var(--accent-color); }
 
 .fc-recpill { position: fixed; left: var(--space-4); bottom: var(--space-4); z-index: var(--z-popover); display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); border: 1px solid var(--border-light); border-radius: var(--radius-md); background: var(--bg-secondary); box-shadow: var(--shadow-md); font-size: var(--text-sm); }
 .fc-recpill[hidden] { display: none; }

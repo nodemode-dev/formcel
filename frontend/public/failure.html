@@ -8,8 +8,9 @@
   <style>
     :root {
       color-scheme: dark;
-      --accent-color: #f97316;
+      --accent-color: #3ecf8e;
       --accent-color-hover: color-mix(in srgb, var(--accent-color) 82%, #ffffff);
+      --accent-contrast: #000000;
       --bg-primary: #111111;
       --bg-secondary: #17151b;
       --bg-tertiary: #222127;
@@ -56,7 +57,7 @@
     dt { color: var(--text-secondary); }
     dd { margin: 0; font-family: var(--font-mono); overflow-wrap: anywhere; }
     .bar { display: flex; justify-content: flex-end; margin-top: auto; }
-    button { min-width: 84px; height: 30px; padding: 0 var(--space-4); border: 1px solid var(--accent-color); border-radius: var(--radius); background: var(--accent-color); color: #ffffff; font: 600 var(--text-md) var(--font-ui); cursor: pointer; }
+    button { min-width: 84px; height: 30px; padding: 0 var(--space-4); border: 1px solid var(--accent-color); border-radius: var(--radius); background: var(--accent-color); color: var(--accent-contrast); font: 600 var(--text-md) var(--font-ui); cursor: pointer; }
     button:hover { background: var(--accent-color-hover); }
     button:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
     [hidden] { display: none !important; }

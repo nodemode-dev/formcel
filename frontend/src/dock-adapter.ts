@@ -29,7 +29,7 @@ function socketChannel(socket: WebSocket): DockChannel {
   };
 }
 
-export function formcelDock(): DockAdapter<'antigravity'> {
+export function formcelDock(): DockAdapter<'antigravity' | 'grok'> {
   return {
     words: {
       app: 'FormCel', noun: 'workbook', start: './formcel', example: 'add a total under this column',
@@ -43,7 +43,7 @@ export function formcelDock(): DockAdapter<'antigravity'> {
     isDockChord: (e) => (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.code === 'KeyJ' && !e.repeat && !document.querySelector('.fc-modal:not([hidden])'),
     chordLabel: () => `${isMac ? 'Cmd' : 'Ctrl'}+J`,
     passKey: (e) => (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key === ',',
-    tabs: () => ({ builtin: ['chat', 'shell', 'claude', 'codex', 'cursor', 'antigravity'] }),
+    tabs: () => ({ builtin: ['chat', 'shell', 'claude', 'codex', 'cursor', 'antigravity', 'grok'] }),
     classes: { iconButton: 'fc-tool', button: 'fc-btn', primaryButton: 'fc-btn-primary', input: 'fc-input', select: 'fc-input', note: 'fc-note' },
     t: (_key, english) => english,
     onTheme: () => undefined,
@@ -71,6 +71,7 @@ export function formcelDock(): DockAdapter<'antigravity'> {
       channel: (id) => socketChannel(socketTo(`/terminal/${id}/stream`)),
     },
     agentStatus: () => api.agentStatus(),
+    install: (kind, o) => api.installAgent(kind, o.cols, o.rows),
     chat: {
       status: () => api.claudeStatus(),
       start: (mode, fresh) => api.claudeStart(mode ?? 'ask', fresh),

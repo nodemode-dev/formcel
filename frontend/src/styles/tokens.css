@@ -1,8 +1,9 @@
 :root {
   color-scheme: dark;
-  --accent-color: #f97316;
-  --accent-color-dim: #f9731633;
+  --accent-color: #3ecf8e;
+  --accent-color-dim: #3ecf8e33;
   --accent-color-hover: color-mix(in srgb, var(--accent-color) 82%, #ffffff);
+  --accent-contrast: #000000;
 
   --bg-primary: #111111;
   --bg-secondary: #17151b;
@@ -108,7 +109,7 @@
   --bg-input: var(--bg-tertiary);
   --bg-hover: rgba(255, 255, 255, 0.06);
   --bg-scrim: rgba(0, 0, 0, 0.6);
-  --text-on-accent: #fff;
+  --text-on-accent: var(--accent-contrast);
   --text-on-cta: #000;
   --border-soft: rgba(255, 255, 255, 0.08);
   --accent-tint: color-mix(in srgb, var(--accent-color) 6%, transparent);
@@ -211,6 +212,11 @@
   --border-soft: rgba(255, 255, 255, 0.12);
   --surface-1: var(--bg-primary);
   --line-0: var(--border-color);
+}
+
+:root[data-oled="amoled"] {
+  --surface-raised: #000000;
+  --bg-input: #000000;
 }
 
 :root.fc-density-compact { --bar-h: 38px; --icon-box: 24px; }

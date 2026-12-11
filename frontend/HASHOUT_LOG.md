@@ -2,7 +2,7 @@
 
 Living log of comment content and rationale for the window. Source stays comment-free; it lives here.
 
-Current build version: v0.49.0
+Current build version: v0.50.0
 Unreleased (2026-12-09) · the family MCP standard on the window side:
 - ui/window-key.ts :: `claimCode`, `claimKey`, `forgetClaim`, `signedUrl` · the window takes the key the shell gives, else its kept key if it still works, else claims with the `#claim=` code from the address. The code is removed from the address bar with `history.replaceState` before the request and never kept in sessionStorage. `signedUrl(path, query)` asks `POST /api/window/ticket` for a short-lived signed ticket for the download link (app.ts `download`) and the collaboration EventSource (ui/collab.ts `connect`, which reconnects with a new ticket when the stream closes). Every other read now sends the key header: notices, template thumbnails, VBA project, system fonts, print preview and backstage export.
 - ui/outside-agents.ts :: `SETTLE_MS`, `changed` · an answer within one second of the question set changing, or one that was not offered, is ignored and the question shown again, so a new question cannot swap in under the person's click. With no offered answers the fallback is Deny and Allow once.
@@ -1146,3 +1146,61 @@ FORM-MENU-OVERLAP-FIX 1.2.0 section 3b (FormVis 2.8.4). FormCel opens menus at a
 ```
 
 All three close on window resize, so the cap follows the window height. Left as it was: `ContextMenu` with `keepOpen` builds a new card after each toggle (the status bar's checkbox rows), so its list starts at the top again; that predates this change.
+
+## v0.50.0 entries
+
+### The shared panel module is 2.3.0
+- refers-to: src/dock/ (every file, MANIFEST.json and CONTRACT.md included)
+- kind: decision
+- logged: v0.50.0 · 2026-12-11
+
+Copied whole from the family's 2.3.0 (15 files, every hash in MANIFEST.json equal). 2.3.0 adds Grok as a program the panel knows, an Install button in the More agents row and in Claude Code's not-installed note when the adapter gives `install`, and opens Claude Code (else a shell) when the panel opens with no tab and Chat was not the last tab. FormCel carries no translations of the module's sentences, so the new and changed words need nothing here. `setup/agents.py` `DOCK.tabs` lists `grok`, and `agents/manifest.json` was written by the sync.
+
+### The shared panel module is 2.3.1
+- refers-to: src/dock/dock.ts, CONTRACT.md, MANIFEST.json
+- kind: bug-fix
+- logged: v0.50.0 · 2026-12-11
+
+Copied whole again from the family's 2.3.1: the Install button in the More agents row and the one in Claude Code's not-installed note now carry the adapter's `classes.button` too, so they draw as FormCel's buttons. FormCel records the module version only in `MANIFEST.json`; `./formcel agents check` and `tests/test_dock_module.py` pass.
+
+### Grok and the install buttons on FormCel's side of the dock
+- refers-to: src/dock-adapter.ts :: `formcelDock` (`tabs`, `install`); src/ui/dock-api.ts :: `AgentProgram`, `installAgent`, `agentStatus`; src/ui/dock-mount.ts :: `INSTALLS`; src/ui/menudefs.ts (Window, Install Agent Program); src/automation/bridge.ts :: `WINDOW_ONLY`
+- kind: decision
+- logged: v0.50.0 · 2026-12-11
+
+The adapter lists `grok` in `tabs().builtin` and its kind union, `agentStatus()` reads it, and `install(kind, {cols, rows})` calls `POST /api/agents/install` and returns the tab record, so the module shows Install buttons for any program that is missing and opens the program when its install tab ends. The palette and Window, Install Agent Program have Install Claude Code, Codex, Cursor, Antigravity and Grok (`terminal-install-<kind>`), which call the module's own `install`. They are the person's: the window's `WINDOW_ONLY` names them and the engine's prefix `terminal-` already refuses them to every agent.
+
+### The applications menu notice and its switch
+- refers-to: src/ui/desktop-entry.ts :: `desktopEntryStatus`, `setDesktopEntry`, `desktopEntryNotice`; src/main.ts; src/ui/settings.ts :: `general` (Applications menu); src/styles/vba.css :: `.fc-entrybar`
+- kind: decision
+- logged: v0.50.0 · 2026-12-11
+
+The shell writes the AppImage's menu entry before the window opens (src-tauri log). On start the window asks `desktop_entry_status` once; only when the answer is `added` (the first start, or the first after the entry was turned back on) it shows one notice: "FormCel was added to your applications menu. You can remove it now or turn this off at any time in Preferences, General." with Remove and Close. It is FormCel's own message bar (the `fc-secbar` the macro warning uses, placed after the ribbon), tinted with the accent instead of the warning colour, and no new overlay. The notice is put in before the window is revealed (main.ts waits for it with the app, inside the same 2.5 second limit), so the ribbon and grid never move after the first paint. Remove calls `desktop_entry_set(false)`, which removes the entry and its icons and keeps it off; the bar then says so and Remove goes. Preferences, General has "Add to the applications menu (AppImage)" in its own group, hidden unless the shell says the app runs as an AppImage; outside the desktop app `shell` answers nothing, so the browser window shows neither. The brief's wording says "Settings"; FormCel's dialog is Preferences, so the sentence names it.
+
+### Interface size, the engine
+- refers-to: src/ui/ui-scale.ts (copied whole); src/main.ts
+- kind: decision
+- logged: v0.50.0 · 2026-12-11
+
+`ui-scale.ts` is the family's file. `bootScale()` is the first statement of the entry module: in a browser tab it sets CSS `zoom` on the root from `formai.uiScale` before the app is built (and `#app` stays hidden until `app-ready`), and in the desktop app it does nothing because the shell has already zoomed the web view. `syncScale()` then copies the shell's saved scale into the page's storage, because the desktop window's origin has a new port every start. FormCel's text size (Accessibility) is not an interface scale: it changes the font tokens only, so it stays, and both can apply together.
+
+### Interface size in Preferences, the View menu and the palette
+- refers-to: src/ui/settings.ts :: `general` (Interface size); src/ui/menudefs.ts (View, Interface Size); src/main.ts (`view.ui-zoom-in`, `view.ui-zoom-out`, `view.ui-zoom-reset`)
+- kind: decision
+- logged: v0.50.0 · 2026-12-11
+
+Preferences, General has an Interface size group: the presets 75, 90, 100, 110, 125 and 150% and Custom in one list, and a custom value from 50 to 200% that is always shown (no row appears or goes, so the dialog never moves); both follow `formai:ui-scale`, so a change from the menu shows at once. View, Interface Size has Zoom In, Zoom Out and Actual Size, and the palette has them as Interface Zoom In, Interface Zoom Out and Interface Actual Size. No keys: Ctrl or Cmd with `+`, `-` and `0` are the sheet's insert rows, delete rows and hide columns, so `scaleChord` is not bound, and the sheet's own Zoom In, Zoom Out and Zoom to 100% keep their names beside the submenu. The window is English only, with no language tables, so there is nothing to translate.
+
+### 26 themes, FORM-DARK and the green accent for new people, readable text on the accent
+- refers-to: index.html (the first script); src/ui/family-themes.ts :: `FAMILY_THEMES`, `OFFERED`, `offeredThemes`, `DEFAULT_FAMILY_THEME`, `DEFAULT_ACCENT`, `accentInk`, `syncAccentInk`, `setFamilyTheme`; src/ui/settings.ts :: `general`; src/ui/apply.ts :: `applyAccent`; src/ui/a11y.ts :: `applyPrefs`; src/styles/tokens.css, settings.css, home.css, automation.css
+- kind: decision
+- logged: v0.50.0 · 2026-12-11
+
+FormCel offers 26 themes: its own two in Theme (Light and High contrast, the accessibility profiles), its own thirteen in the family picker (90s, Duck, Pro Dark, Pro Medium Gray, Pro Light Gray, Pro Light, Classic, Solarized Dark, Adwaita Light, Adwaita Dark, Breeze Dark, Soft Light, Soft Dark), and eleven of the family set: FORM-DARK, Studio Dark, NodeMode Dark, Light, GitHub Dark, Sand, AMOLED Black, Paper, Mist, Sage and Blossom. To make room, the family's dark themes were dropped from the end of its list (Cocoa back to Midnight Blue); Midnight Blue, Forest, Ember, Violet Haze, Slate, Mono Ink, Deep Ocean, Rose Noir, Terminal Green and High Contrast stay in the table, so anyone who has one saved keeps it, and `offeredThemes` lists the saved one for that person only. 14 of the 26 are light. FORM-DARK carries the greys the old AMOLED Black had (`#141414` raised, `#262626` lines); AMOLED Black is now `#000000` for the page, panels, raised areas, the node colour, the canvas and inputs (`:root[data-oled="amoled"]`; `data-oled` now holds the theme id). New people (no saved family theme) get FORM-DARK and `#3ecf8e`; the boot script, `familyThemeId`, the token file and the Default button of Accent colour all use the new defaults. Saved choices are read exactly as before (the shared `nodemode_ui_settings` with appearance 2 or 3, then `formcel.options`), and no storage version moved. `--accent-ink` already means accent-tinted text here, so the readable colour for text on an accent fill is `--accent-contrast`: black or white by contrast (`accentInk`), set by the boot script and again whenever the accent or the accessibility profile changes. Primary buttons, Home's primary action, the Scripts button and the active Preferences tab use it, and `--text-on-accent` points at it.
+
+### The could-not-start page's button
+- refers-to: public/failure.html
+- kind: bug-fix
+- logged: v0.50.0 · 2026-12-11
+
+The page the shell shows when the engine does not start carries its own token values. Its button was white text on the old orange, 2.8 to 1, below the readable mark; it now takes the new default accent `#3ecf8e` with `--accent-contrast` black, as the window does for a new install. The page reads no saved choice, so it has the default.

@@ -7,9 +7,9 @@ import time
 import unicodedata
 from typing import Any, Literal
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from .. import config
 from ..services import agent_programs, agents, bridge
@@ -394,6 +394,23 @@ def put_allowed(body: Allowed) -> dict:
 def agent_status(request: Request, fresh: bool = False) -> dict:
     require_local(request)
     return agent_programs.report(fresh=fresh)
+
+
+class InstallBody(BaseModel):
+    kind: Literal["claude", "codex", "cursor", "antigravity", "grok"]
+    cols: int = Field(100, ge=10, le=500)
+    rows: int = Field(30, ge=4, le=200)
+
+
+@router.post("/api/agents/install")
+def agent_install(body: InstallBody, request: Request) -> dict:
+    require_local(request)
+    try:
+        return agent_programs.install_tab(body.kind, body.cols, body.rows)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=f"The install could not start: {exc}")
 
 
 @router.get("/api/mcp/status")

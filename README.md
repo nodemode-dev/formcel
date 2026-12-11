@@ -11,12 +11,12 @@
 </p>
 
 <p align="center">
-  <img alt="version 0.49.0" src="https://img.shields.io/badge/version-0.49.0-eef0f4?style=flat-square">
+  <img alt="version 0.50.0" src="https://img.shields.io/badge/version-0.50.0-eef0f4?style=flat-square">
   <img alt="Rust and WebAssembly" src="https://img.shields.io/badge/engine-Rust%20%2B%20WebAssembly-b7410e?style=flat-square&logo=rust&logoColor=white">
   <img alt="TypeScript and Vite" src="https://img.shields.io/badge/TypeScript-Vite-3178c6?style=flat-square">
   <img alt="macOS, Windows, Linux" src="https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-native-2f7bf5?style=flat-square">
   <img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-3a3a3a?style=flat-square">
-  <img alt="Status: released" src="https://img.shields.io/badge/status-released-d69e2e?style=flat-square">
+  <img alt="Status: Live - v0.50.0" src="https://img.shields.io/badge/status-Live%20--%20v0.50.0-2ea043?style=flat-square">
 </p>
 
 <p align="center">
@@ -109,17 +109,17 @@
 - **REST API:** the engine process serves `/api/v1` on 127.0.0.1:8199, with OpenAPI docs at `/api/docs`; 28 chart kinds can be created through it. A script that changes a workbook through it sends the REST API token you create in Preferences, Assistant and Services: while no token is set only reads are answered, and once one is set every call sends it.
 - **Local by design:** a guard on the engine refuses cross-site requests, and only the FormCel window can change things through the engine; outside agents go through `/mcp` and ask first.
 - **Run only scripts you trust:** Python cells, Apps Script and JavaScript functions are restricted, not sealed off. Python cells and handlers run on Linux and macOS (not on Windows) in a separate process with a time limit, a file-size limit and, on Linux, a memory limit, without network on Linux (its own empty network namespace), with a check on what the code may import and which attributes it may name, modules that hand out their own functions but not other modules, and a hook that blocks file writes, reading and listing folders outside Python's own library, network sockets and starting programs (on macOS the hook is all that stands in the way of the network); Apps Script and JavaScript run in a separate Node process with its file, child-process and worker permissions off and no direct network. These limits stop mistakes and casual misuse, but they are not a security boundary: code written to get around them can. A workbook asks before its formulas read files on this computer or fetch web pages, web functions never reach this computer or private networks, and Apps Script triggers run only after you choose Enable Content for that workbook.
-- **No icon libraries:** the window is vanilla TypeScript with inline `currentColor` SVG icons and token-driven dark and light themes.
+- **No icon libraries:** the window is vanilla TypeScript with inline `currentColor` SVG icons and token-driven dark and light themes: 26 of them, FORM-DARK and a green accent for a new install, and text on the accent that turns black or white so it stays readable. Interface size (Preferences, General, or View, Interface Size) scales the whole window from 50 to 200%.
 - **Tested:** Python tests for the guard, formulas, the .xlsx round trip and script runners, and a window test under a slow network and processor.
 
 ## Built for agents
 
-The window, the command line and the MCP server call the same command catalogue, so what you can click an agent can run. The terminal dock (Mod+J) opens shells, Claude Code tabs with FormCel's tools attached, and a Chat tab; the engine runs them and Claude Code is your own install.
+The window, the command line and the MCP server call the same command catalogue, so what you can click an agent can run. The terminal dock (Mod+J) opens shells, Claude Code tabs with FormCel's tools attached, a Chat tab, and Codex, Cursor, Antigravity and Grok tabs when those programs are on this computer; the engine runs them and each program is your own install. A program that is missing gets an Install button in the dock (and Window, Install Agent Program), which runs its maker's installer in a dock tab with the command shown.
 
 ```sh
 ./formcel cli list sort             # the open window's commands, filtered by a word
 ./formcel cli run ribbon.collapse   # run one by id
-./formcel mcp                       # MCP server on stdio for Claude Code, Codex, Cursor and Antigravity
+./formcel mcp                       # MCP server on stdio for Claude Code, Codex, Cursor, Antigravity and Grok
 ./formcel agents install            # register FormCel with Claude Code, Codex, Cursor and Antigravity for your account
 ```
 
@@ -162,7 +162,7 @@ cd formcel
 Ports are `FORMCEL_WEB_PORT` (5199) and `FORMCEL_PORT` (8199), bound to this computer only. `FORMCEL_DATA_DIR` moves the data folder (default `~/FormCel`).
 
 > [!IMPORTANT]
-> **Status:** released. FormCel is built and bundled for macOS, Windows and Linux and has been tested on all three. Comments, pictures, charts and PivotTables do not yet survive every file format, and FormCel says what it left out when it opens a file. See [`CHANGELOG.md`](CHANGELOG.md).
+> **Status:** released. FormCel is built and released for macOS, Windows and Linux. Comments, pictures, charts and PivotTables do not yet survive every file format, and FormCel says what it left out when it opens a file. See [`CHANGELOG.md`](CHANGELOG.md).
 
 **Contributing:** branch from `main`, keep changes to source here, and leave packaging and releases to FormCompiler. See [`AGENTS.md`](AGENTS.md) and [`CLAUDE.md`](CLAUDE.md).
 

@@ -1,3 +1,4 @@
+import { bootScale, syncScale, zoomIn, zoomOut, zoomReset } from './ui/ui-scale';
 import { engine } from './engine';
 import { activateAll } from './extensions/registry';
 import { App } from './app';
@@ -7,7 +8,10 @@ import { registerCommand } from './ui/commands';
 import { CaptionButtons, TitleTools } from './ui/titlebar';
 import { fontsOrTimeout, revealApp, wantsCustomTitleBar } from './ui/desktop';
 import { loadWindowKey } from './ui/window-key';
+import { desktopEntryNotice } from './ui/desktop-entry';
 
+bootScale();
+void syncScale();
 registerPwa();
 
 interface Health {
@@ -34,10 +38,14 @@ registerCommand({
   changes: false,
   run: () => { if (wantsCustomTitleBar()) caption.toggle(); },
 });
+registerCommand({ id: 'view.ui-zoom-in', title: 'Interface Zoom In', description: 'Make the whole window larger by 10%, up to 200%. The sheet zoom stays as it is.', changes: false, run: () => void zoomIn() });
+registerCommand({ id: 'view.ui-zoom-out', title: 'Interface Zoom Out', description: 'Make the whole window smaller by 10%, down to 50%. The sheet zoom stays as it is.', changes: false, run: () => void zoomOut() });
+registerCommand({ id: 'view.ui-zoom-reset', title: 'Interface Actual Size', description: 'Show the whole window at 100% again. The sheet zoom stays as it is.', changes: false, run: () => void zoomReset() });
 activateAll(engine());
 await loadWindowKey();
 const app = new App(parts);
-void Promise.race([app.ready, new Promise((done) => setTimeout(done, 2500))])
+const entry = desktopEntryNotice(parts.toolbar);
+void Promise.race([Promise.all([app.ready, entry]), new Promise((done) => setTimeout(done, 2500))])
   .then(() => fontsOrTimeout(2500))
   .then(revealApp);
 

@@ -1,4 +1,4 @@
-"""The shared finder's Windows starter (agent_lookup 1.1.0), run on any system: every test passes platform "win32" and a
+"""The shared finder's Windows starter (agent_lookup 1.2.0), run on any system: every test passes platform "win32" and a
 made-up environment, and the shims are plain files in a temporary folder, so nothing is started."""
 
 import pytest
@@ -145,4 +145,5 @@ def test_the_recorded_hash_is_the_one_for_this_version():
     sync = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(sync)
     raw = (root / "backend" / "app" / "services" / "agent_lookup.py").read_bytes()
-    assert sync.LOOKUP_HASHES == {agent_lookup.VERSION: hashlib.sha256(raw).hexdigest()}
+    assert sync.LOOKUP_HASHES[agent_lookup.VERSION] == hashlib.sha256(raw).hexdigest()
+    assert "1.1.0" in sync.LOOKUP_HASHES

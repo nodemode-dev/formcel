@@ -125,5 +125,5 @@ a.fc-btn { text-decoration: none; }
 
 .fc-btnlayer { position: fixed; inset: 0; z-index: var(--z-raised); pointer-events: none; }
 .fc-btnlayer[hidden] { display: none; }
-.fc-auto-button { position: fixed; pointer-events: auto; touch-action: none; box-shadow: var(--shadow-md); background: var(--accent-color); border-color: var(--accent-color); color: #fff; cursor: pointer; }
+.fc-auto-button { position: fixed; pointer-events: auto; touch-action: none; box-shadow: var(--shadow-md); background: var(--accent-color); border-color: var(--accent-color); color: var(--accent-contrast); cursor: pointer; }
 .fc-auto-button:hover { background: var(--accent-color-hover); }
