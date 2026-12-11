@@ -12,6 +12,7 @@ import { Dialog } from './dialog';
 import { icon, type IconName } from './icons';
 import { CHANGED, DEFAULT_AC, prefs, resetPrefs, updatePrefs, type Prefs } from './prefs';
 import { agentsPanel } from './agents-allow';
+import { desktopEntryStatus, setDesktopEntry } from './desktop-entry';
 import { assistantPanel, dictionaryPanel, extensionsPanel, externalPanel, folderPanel, lanPanel, pythonPanel, recoveryPanel, schedulerPanel, tokenPanel, type Panel } from './settings-engine';
 
 export interface SettingsHost {
@@ -235,10 +236,18 @@ export class SettingsDialog extends Dialog {
       location.reload();
     });
     this.syncs.push(() => name.set(this.host.userName()));
+    const menuEntry = toggleRow('Add to the applications menu (AppImage)', (v) => void setDesktopEntry(v));
+    const menuGroup = this.grp('Applications menu', menuEntry.el, note('FormCel adds itself to your desktop\'s applications menu, with its icon, when it runs as an AppImage. Turning this off removes the entry and keeps it off.'));
+    menuGroup.hidden = true;
+    this.syncs.push(() => void desktopEntryStatus(true).then((s) => {
+      if (menuGroup.hidden !== !s?.appimage) menuGroup.hidden = !s?.appimage;
+      if (s?.appimage) menuEntry.set(s.enabled);
+    }));
     return [
       this.grp('User', name.el),
       this.grp('New workbooks', this.reg(font, () => prefs().defaultFont), this.reg(size, () => String(prefs().defaultSize)), this.reg(view, () => prefs().defaultView), this.reg(sheets, () => prefs().newSheets), note('The font and size set how cells without their own font are drawn. A workbook opened in Page Break Preview shows its printed pages from the start.')),
       this.grp('Startup', this.reg(start, () => prefs().startScreen), note('When off, FormCel opens the workbook you used last, or a new blank one.')),
+      menuGroup,
       this.grp('Appearance', this.reg(themeRow, () => theme()), this.reg(familyRow, () => familyThemeId()), this.reg(accent, () => prefs().accent), this.reg(density, () => prefs().density), note('The family theme is shared by every Form app on this computer. The light and high contrast themes bring their own accent colour.')),
       this.grp('Reset', reset.el, note('Preferences, the theme, text size, your shortcuts and remembered dialog positions go back to how FormCel comes. Workbooks are kept.')),
     ];

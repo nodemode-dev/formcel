@@ -24,3 +24,10 @@ An update installed while FormCel ran, or while an engine outlived its window, s
 - logged: v0.50.0 · 2026-12-11
 
 Copied from the family's file (FormVis 2.10.1) with the variable and the message named for FormCel: `FORMCEL_BUNDLED_WAYLAND=1` keeps the AppImage's own copies, and a failed restart says `formcel: ...` on stderr and goes on. It is the first call in `main()` on Linux, before `reveal::mark_launch`, because it may start the program once more with the system's libwayland files in `LD_PRELOAD`; FormCel has no subcommand that must run before it. It does nothing outside an AppImage, so the deb is not affected.
+
+### src/desktop_entry.rs, src/main.rs · the AppImage adds itself to the applications menu
+- refers-to: src/desktop_entry.rs, src/main.rs (DESKTOP, desktop_entry_status, desktop_entry_set, main), build.rs (APP_COMMANDS), capabilities/default.json, Cargo.toml, Cargo.lock
+- kind: decision
+- logged: v0.50.0 · 2026-12-11
+
+Copied whole from the family's file. `DESKTOP` names the entry `ai.nodemode.formcel` (the bundle identifier, so the icon and the deb's own entry share a name), FormCel, the catalogue summary from FormCompiler's `apps/formcel.json` and `Office;Spreadsheet;`. `setup` calls `desktop_entry::sync` first on Linux, after `use_system_wayland` has restarted the program when it had to; outside an AppImage the answer is `none` and nothing is written. The state is managed only on Linux; on macOS and Windows the two commands answer `{ "outcome": "none", "appimage": false, "enabled": false, "path": "" }`, so the window code is the same everywhere. Both commands are in `APP_COMMANDS` and allowed for the main window, whose page comes from the engine's 127.0.0.1 origin. The derive needs `serde` as a direct dependency; it was already in the lock through Tauri, so the lock only lists it under `formcel-desktop` (seen with `cargo check`, then `cargo check --locked`).

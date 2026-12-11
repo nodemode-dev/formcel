@@ -18,6 +18,8 @@
     "allow-set-window-title",
     "allow-app-ready",
     "allow-text-edit",
-    "allow-system-fonts"
+    "allow-system-fonts",
+    "allow-desktop-entry-status",
+    "allow-desktop-entry-set"
   ]
 }
