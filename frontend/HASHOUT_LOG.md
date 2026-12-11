@@ -2,7 +2,7 @@
 
 Living log of comment content and rationale for the window. Source stays comment-free; it lives here.
 
-Current build version: v0.49.0
+Current build version: v0.50.0
 Unreleased (2026-12-09) · the family MCP standard on the window side:
 - ui/window-key.ts :: `claimCode`, `claimKey`, `forgetClaim`, `signedUrl` · the window takes the key the shell gives, else its kept key if it still works, else claims with the `#claim=` code from the address. The code is removed from the address bar with `history.replaceState` before the request and never kept in sessionStorage. `signedUrl(path, query)` asks `POST /api/window/ticket` for a short-lived signed ticket for the download link (app.ts `download`) and the collaboration EventSource (ui/collab.ts `connect`, which reconnects with a new ticket when the stream closes). Every other read now sends the key header: notices, template thumbnails, VBA project, system fonts, print preview and backstage export.
 - ui/outside-agents.ts :: `SETTLE_MS`, `changed` · an answer within one second of the question set changing, or one that was not offered, is ignored and the question shown again, so a new question cannot swap in under the person's click. With no offered answers the fallback is Deny and Allow once.
