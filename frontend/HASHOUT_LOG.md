@@ -1155,3 +1155,10 @@ All three close on window resize, so the cap follows the window height. Left as 
 - logged: v0.50.0 · 2026-12-11
 
 Copied whole from the family's 2.3.0 (15 files, every hash in MANIFEST.json equal). 2.3.0 adds Grok as a program the panel knows, an Install button in the More agents row and in Claude Code's not-installed note when the adapter gives `install`, and opens Claude Code (else a shell) when the panel opens with no tab and Chat was not the last tab. FormCel carries no translations of the module's sentences, so the new and changed words need nothing here. `setup/agents.py` `DOCK.tabs` lists `grok`, and `agents/manifest.json` was written by the sync.
+
+### Grok and the install buttons on FormCel's side of the dock
+- refers-to: src/dock-adapter.ts :: `formcelDock` (`tabs`, `install`); src/ui/dock-api.ts :: `AgentProgram`, `installAgent`, `agentStatus`; src/ui/dock-mount.ts :: `INSTALLS`; src/ui/menudefs.ts (Window, Install Agent Program); src/automation/bridge.ts :: `WINDOW_ONLY`
+- kind: decision
+- logged: v0.50.0 · 2026-12-11
+
+The adapter lists `grok` in `tabs().builtin` and its kind union, `agentStatus()` reads it, and `install(kind, {cols, rows})` calls `POST /api/agents/install` and returns the tab record, so the module shows Install buttons for any program that is missing and opens the program when its install tab ends. The palette and Window, Install Agent Program have Install Claude Code, Codex, Cursor, Antigravity and Grok (`terminal-install-<kind>`), which call the module's own `install`. They are the person's: the window's `WINDOW_ONLY` names them and the engine's prefix `terminal-` already refuses them to every agent.

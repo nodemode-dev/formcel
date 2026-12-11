@@ -354,6 +354,16 @@ export function excelMenus(): MenuDef[] {
         { cmd: 'claude-chat', label: 'Chat with Claude' },
         { cmd: 'terminal-toggle', label: 'Terminal', keys: 'Mod+J' },
         { cmd: 'terminal-new', label: 'New Terminal' },
+        {
+          label: 'Install Agent Program',
+          items: [
+            { cmd: 'terminal-install-claude', label: 'Install Claude Code' },
+            { cmd: 'terminal-install-codex', label: 'Install Codex' },
+            { cmd: 'terminal-install-cursor', label: 'Install Cursor' },
+            { cmd: 'terminal-install-antigravity', label: 'Install Antigravity' },
+            { cmd: 'terminal-install-grok', label: 'Install Grok' },
+          ],
+        },
         '-',
         { cmd: 'view.freeze-panes', label: 'Freeze Panes' },
         { cmd: 'view.unfreeze', label: 'Unfreeze Panes' },

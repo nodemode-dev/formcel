@@ -4,7 +4,7 @@ import { asAgent } from './actor';
 import { api } from './dom';
 import { presentKey } from '../ui/window-key';
 
-export const WINDOW_ONLY = ['terminal-toggle', 'terminal-new', 'claude-code', 'claude-chat'];
+export const WINDOW_ONLY = ['terminal-toggle', 'terminal-new', 'claude-code', 'claude-chat', 'terminal-install-claude', 'terminal-install-codex', 'terminal-install-cursor', 'terminal-install-antigravity', 'terminal-install-grok'];
 
 function safe(value: unknown): unknown {
   if (value === undefined) return null;

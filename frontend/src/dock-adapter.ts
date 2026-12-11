@@ -71,6 +71,7 @@ export function formcelDock(): DockAdapter<'antigravity' | 'grok'> {
       channel: (id) => socketChannel(socketTo(`/terminal/${id}/stream`)),
     },
     agentStatus: () => api.agentStatus(),
+    install: (kind, o) => api.installAgent(kind, o.cols, o.rows),
     chat: {
       status: () => api.claudeStatus(),
       start: (mode, fresh) => api.claudeStart(mode ?? 'ask', fresh),

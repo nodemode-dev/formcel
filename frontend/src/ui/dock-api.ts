@@ -74,6 +74,9 @@ export const dockApi = {
   async openAgent(kind: AgentProgram, cols: number, rows: number): Promise<TerminalInfo> {
     return (await (await request('/terminal/agent', json({ kind, cols, rows }))).json()) as TerminalInfo;
   },
+  async installAgent(kind: 'claude' | AgentProgram, cols: number, rows: number): Promise<TerminalInfo> {
+    return (await (await request('/agents/install', json({ kind, cols, rows }))).json()) as TerminalInfo;
+  },
   async agentStatus(): Promise<Partial<Record<'claude' | AgentProgram, ClaudeCodeStatus>> | null> {
     let told: Partial<Record<'claude' | AgentProgram, Partial<ClaudeCodeStatus>>>;
     try { told = (await (await request('/agents/status')).json()) as typeof told; } catch { return null; }

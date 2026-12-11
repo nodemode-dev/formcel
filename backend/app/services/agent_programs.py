@@ -2,6 +2,7 @@ import json
 import os
 import re
 import subprocess
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -128,6 +129,33 @@ def open_terminal(kind: str, port: int, cols: int, rows: int, document_folder: s
     if own:
         session.on_close.append(lambda: remove_tab_entry(own, token))
     return session.describe()
+
+
+TITLES = {"claude": "Claude Code", **{kind: p["title"] for kind, p in PROGRAMS.items()}}
+
+
+def _forget_when_done(session: terminal.Session) -> None:
+    def wait() -> None:
+        while session.alive:
+            time.sleep(1.0)
+        agent_lookup.forget()
+        _cache["value"] = None
+        claude_code._cache["value"] = None
+    threading.Thread(target=wait, name=f"install-{session.id}", daemon=True).start()
+
+
+def install_tab(kind: str, cols: int, rows: int) -> dict:
+    title = f"Install {TITLES[kind]}"
+    argv = agent_lookup.install_argv(kind, terminal.base_env())
+    if not argv:
+        raise LookupError(f"FormCel has no install command for {TITLES[kind]} on this computer.")
+    running = next((s for s in terminal.SESSIONS.values() if s.kind == "shell" and s.alive and s.title == title), None)
+    if running is not None:
+        return running.describe() | {"install": agent_lookup.install(kind)}
+    shown = f"\x1b[1m$ {agent_lookup.install(kind)}\x1b[0m\r\n"
+    session = terminal.open_session(str(Path.home()), cols, rows, title, argv, terminal.base_env(), "shell", shown)
+    _forget_when_done(session)
+    return session.describe() | {"install": agent_lookup.install(kind)}
 
 
 def tab_folder(kind: str) -> Path:
