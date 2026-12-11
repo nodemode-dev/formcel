@@ -2,7 +2,7 @@ import { RULES, type CalcMode } from '../engine/calc';
 import { el, setText } from '../automation/dom';
 import type { Grid } from '../grid/grid';
 import { rebaseTheme, setTextSize, setTheme, textSize, theme, type TextSize, type ThemeName } from './a11y';
-import { FAMILY_THEMES, familyThemeId, setFamilyTheme } from './family-themes';
+import { DEFAULT_ACCENT, familyThemeId, offeredThemes, setFamilyTheme } from './family-themes';
 import { applyAccent, applyGrid, applyRoot } from './apply';
 import type { Calc } from './calc';
 import { listCommands, registerCommand, runCommand } from './commands';
@@ -212,14 +212,14 @@ export class SettingsDialog extends Dialog {
       setTheme(v as ThemeName);
       applyAccent();
     });
-    const familyRow = selectRow('Family theme', FAMILY_THEMES.map(([id, label]) => [id, label] as const), (v) => {
+    const familyRow = selectRow('Family theme', offeredThemes(), (v) => {
       setTheme('dark');
       setFamilyTheme(v);
       rebaseTheme();
       applyAccent();
       themeRow.set('dark');
     });
-    const accent = colorRow('Accent colour', (v) => this.change({ accent: v }), '#f97316');
+    const accent = colorRow('Accent colour', (v) => this.change({ accent: v }), DEFAULT_ACCENT);
     const density = selectRow('Density', [['', 'Standard'], ['compact', 'Compact'], ['comfortable', 'Comfortable']], (v) => this.change({ density: v as Prefs['density'] }));
     const scaleRow = selectRow('Interface size', [...UI_SCALE_PRESETS.map((s) => [String(s), `${Math.round(s * 100)}%`] as const), ['custom', 'Custom']], (v) => {
       if (v !== 'custom') void setScale(Number(v));

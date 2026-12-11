@@ -1,5 +1,6 @@
 import type { Grid } from '../grid/grid';
 import { entryFilter } from './entry';
+import { syncAccentInk } from './family-themes';
 import { prefs } from './prefs';
 
 const ACCENT_VARS = ['--accent-color', '--accent-color-dim', '--accent-color-hover'];
@@ -14,13 +15,13 @@ export function applyAccent(): void {
     root.style.setProperty('--accent-color', a);
     root.style.setProperty('--accent-color-dim', `${a}33`);
     root.style.setProperty('--accent-color-hover', `color-mix(in srgb, ${a} 82%, #ffffff)`);
-    return;
+  } else if (!contrast) {
+    for (const k of ACCENT_VARS) {
+      if (base[k]) root.style.setProperty(k, base[k]);
+      else root.style.removeProperty(k);
+    }
   }
-  if (contrast) return;
-  for (const k of ACCENT_VARS) {
-    if (base[k]) root.style.setProperty(k, base[k]);
-    else root.style.removeProperty(k);
-  }
+  syncAccentInk();
 }
 
 export function applyRoot(): void {

@@ -1,4 +1,5 @@
 import { listCommands, runCommand } from './commands';
+import { syncAccentInk } from './family-themes';
 import { actions, el, makeModal, type Modal } from './modal';
 
 export type ThemeName = 'dark' | 'light' | 'contrast';
@@ -76,6 +77,7 @@ export function applyPrefs(): void {
   root.classList.toggle('fc-contrast', prefs.theme === 'contrast');
   root.classList.toggle('fc-text-large', prefs.text === 'large');
   root.classList.toggle('fc-text-xlarge', prefs.text === 'xlarge');
+  syncAccentInk();
 }
 
 export function rebaseTheme(): void {

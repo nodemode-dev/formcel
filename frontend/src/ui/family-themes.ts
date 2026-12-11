@@ -2,11 +2,19 @@ const STORE = 'nodemode_ui_settings';
 
 const VARS = ['--bg-primary', '--bg-secondary', '--bg-tertiary', '--border-color', '--border-light', '--text-primary', '--text-secondary', '--text-muted', '--canvas-bg', '--grid-color'];
 
-export const FAMILY_LIGHT = new Set(['light', 'sand', 'nineties', 'duck', 'pro-light-grey', 'pro-light', 'classic', 'adwaita-light', 'soft-light']);
+export const FAMILY_LIGHT = new Set(['light', 'sand', 'paper', 'mist', 'sage', 'blossom', 'nineties', 'duck', 'pro-light-grey', 'pro-light', 'classic', 'adwaita-light', 'soft-light']);
 
-export const FAMILY_OLED = new Set(['amoled']);
+export const FAMILY_OLED = new Set(['form-dark', 'amoled']);
+
+export const DEFAULT_FAMILY_THEME = 'form-dark';
+
+export const DEFAULT_ACCENT = '#3ecf8e';
+
+export const OFFERED = ['form-dark', 'studio', 'nodemode-dark', 'light', 'github-dark', 'sand', 'amoled', 'paper', 'mist', 'sage', 'blossom',
+  'nineties', 'duck', 'pro-dark', 'pro-medium-grey', 'pro-light-grey', 'pro-light', 'classic', 'solarized-dark', 'adwaita-light', 'adwaita-dark', 'breeze-dark', 'soft-light', 'soft-dark'];
 
 export const FAMILY_THEMES: ReadonlyArray<readonly [string, string, readonly string[]]> = [
+  ['form-dark', 'FORM-DARK', ['#000000', '#000000', '#141414', '#262626', '#3a3a3a', '#ededed', '#a6a6a6', '#858585', '#000000', '#262626', '#000000']],
   ['studio', 'Studio Dark', ['#111111', '#17151b', '#222127', '#2a2a2a', '#34333a', '#f7f7f7', '#a4a4a4', '#717072', '#1c1b1d', '#5e5e60', '#191919']],
   ['nodemode-dark', 'NodeMode Dark', ['#0a0a0a', '#121218', '#1a1a24', '#2a2a35', '#3a3a48', '#e8e8ee', '#a8a8b8', '#6a6a7a', '#0a0a0a', 'rgba(255,255,255,0.04)']],
   ['light', 'Light', ['#ecebe6', '#f7f6f1', '#e2e0d8', '#d1cdc1', '#beb9aa', '#26241d', '#4c4a40', '#8b887a', '#e7e5dd', 'rgba(70,60,30,0.10)', '#f4f3ed']],
@@ -22,7 +30,11 @@ export const FAMILY_THEMES: ReadonlyArray<readonly [string, string, readonly str
   ['rose', 'Rose Noir', ['#170b10', '#211117', '#301a22', '#4d2b38', '#653a49', '#f5e7ec', '#cfa5b3', '#966b7b', '#170b10', 'rgba(255,190,215,0.05)']],
   ['terminal', 'Terminal Green', ['#050d05', '#0a140a', '#102010', '#1f3d1f', '#2b522b', '#d8f5d8', '#8fce8f', '#568a56', '#050d05', 'rgba(120,255,120,0.06)']],
   ['contrast', 'High Contrast', ['#000000', '#0a0a0a', '#161616', '#555555', '#777777', '#ffffff', '#d8d8d8', '#9a9a9a', '#000000', 'rgba(255,255,255,0.10)']],
-  ['amoled', 'AMOLED Black', ['#000000', '#000000', '#141414', '#262626', '#3a3a3a', '#ededed', '#a6a6a6', '#858585', '#000000', 'rgba(255,255,255,0.10)', '#000000']],
+  ['amoled', 'AMOLED Black', ['#000000', '#000000', '#000000', '#1f1f1f', '#333333', '#f2f2f2', '#a6a6a6', '#7a7a7a', '#000000', '#1f1f1f', '#000000']],
+  ['paper', 'Paper (light)', ['#f4f4f2', '#ffffff', '#ebebe8', '#dadad6', '#c6c6c1', '#1d1d1b', '#46463f', '#85857c', '#efefec', 'rgba(40,40,30,0.10)', '#fbfbfa']],
+  ['mist', 'Mist (light)', ['#e6eaef', '#f3f6f9', '#dbe1e8', '#c7d0da', '#b2bcc8', '#1c232b', '#3f4955', '#7a8592', '#e1e6ec', 'rgba(30,45,60,0.10)', '#eef2f6']],
+  ['sage', 'Sage (light)', ['#e5ebe2', '#f3f7f1', '#d9e1d5', '#c4cfbf', '#afbca9', '#1d261b', '#3f4b3c', '#7a8676', '#e0e7dc', 'rgba(35,55,30,0.10)', '#edf2ea']],
+  ['blossom', 'Blossom (light)', ['#f1e6e8', '#fbf4f5', '#e8dadd', '#dbc6cb', '#c9b0b6', '#2a1d21', '#523f44', '#8f7a80', '#ede1e4', 'rgba(70,35,45,0.10)', '#f7eef0']],
   ['nineties', '90s', ['#c0c0c0', '#d4d0c8', '#b4b0a8', '#808080', '#ffffff', '#000000', '#202020', '#585858', '#008080', 'rgba(0,0,0,0.12)', '#d4d0c8']],
   ['duck', 'Duck', ['#e9e4f7', '#f4f1fc', '#d9d2ef', '#c7bde6', '#b3a6dc', '#2b2540', '#4f4770', '#7a7299', '#e2dcf2', 'rgba(90,70,150,0.10)', '#f4f1fc']],
   ['pro-dark', 'Pro Dark', ['#1f1f1f', '#2b2b2b', '#363636', '#4a4a4a', '#818181', '#ececec', '#bdbdbd', '#a0a0a0', '#181818', 'rgba(255,255,255,0.05)']],
@@ -49,8 +61,30 @@ function shared(): Record<string, unknown> {
 
 export function familyThemeId(): string {
   const s = shared();
-  const id = (s.appearance === 3 || s.appearance === 2) && typeof s.theme === 'string' ? s.theme : 'studio';
-  return FAMILY_THEMES.some(([k]) => k === id) ? id : 'studio';
+  const id = (s.appearance === 3 || s.appearance === 2) && typeof s.theme === 'string' ? s.theme : DEFAULT_FAMILY_THEME;
+  return FAMILY_THEMES.some(([k]) => k === id) ? id : DEFAULT_FAMILY_THEME;
+}
+
+export function offeredThemes(): ReadonlyArray<readonly [string, string]> {
+  const kept = familyThemeId();
+  return FAMILY_THEMES.filter(([id]) => OFFERED.includes(id) || id === kept).map(([id, label]) => [id, label] as const);
+}
+
+export function accentInk(hex: string): '#000000' | '#ffffff' {
+  const h = hex.trim().replace('#', '');
+  const full = h.length === 3 ? h.split('').map((c) => c + c).join('') : h.slice(0, 6);
+  const n = parseInt(full, 16);
+  if (Number.isNaN(n)) return '#ffffff';
+  const lin = (c: number): number => { const s = c / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; };
+  const lum = 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
+  return (lum + 0.05) / 0.05 >= 1.05 / (lum + 0.05) ? '#000000' : '#ffffff';
+}
+
+export function syncAccentInk(): void {
+  const root = document.documentElement;
+  const accent = root.style.getPropertyValue('--accent-color') || getComputedStyle(root).getPropertyValue('--accent-color');
+  const ink = accentInk(accent);
+  if (root.style.getPropertyValue('--accent-contrast') !== ink) root.style.setProperty('--accent-contrast', ink);
 }
 
 export function setFamilyTheme(id: string): void {
@@ -68,6 +102,7 @@ export function setFamilyTheme(id: string): void {
   root.style.background = p[0];
   root.style.colorScheme = FAMILY_LIGHT.has(id) ? 'light' : 'dark';
   root.setAttribute('data-theme', FAMILY_LIGHT.has(id) ? 'light' : 'dark');
-  if (FAMILY_OLED.has(id) !== root.hasAttribute('data-oled')) root.toggleAttribute('data-oled', FAMILY_OLED.has(id));
+  if (!FAMILY_OLED.has(id)) root.removeAttribute('data-oled');
+  else if (root.getAttribute('data-oled') !== id) root.setAttribute('data-oled', id);
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', p[0]);
 }
