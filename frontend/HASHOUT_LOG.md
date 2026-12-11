@@ -1146,3 +1146,12 @@ FORM-MENU-OVERLAP-FIX 1.2.0 section 3b (FormVis 2.8.4). FormCel opens menus at a
 ```
 
 All three close on window resize, so the cap follows the window height. Left as it was: `ContextMenu` with `keepOpen` builds a new card after each toggle (the status bar's checkbox rows), so its list starts at the top again; that predates this change.
+
+## v0.50.0 entries
+
+### The shared panel module is 2.3.0
+- refers-to: src/dock/ (every file, MANIFEST.json and CONTRACT.md included)
+- kind: decision
+- logged: v0.50.0 · 2026-12-11
+
+Copied whole from the family's 2.3.0 (15 files, every hash in MANIFEST.json equal). 2.3.0 adds Grok as a program the panel knows, an Install button in the More agents row and in Claude Code's not-installed note when the adapter gives `install`, and opens Claude Code (else a shell) when the panel opens with no tab and Chat was not the last tab. FormCel carries no translations of the module's sentences, so the new and changed words need nothing here. `setup/agents.py` `DOCK.tabs` lists `grok`, and `agents/manifest.json` was written by the sync.
