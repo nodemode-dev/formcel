@@ -1,4 +1,4 @@
-const APP_COMMANDS: &[&str] = &["set_window_title", "app_ready", "text_edit", "system_fonts", "failure_close", "desktop_entry_status", "desktop_entry_set"];
+const APP_COMMANDS: &[&str] = &["set_window_title", "app_ready", "text_edit", "system_fonts", "failure_close", "desktop_entry_status", "desktop_entry_set", "ui_scale_get", "ui_scale_set"];
 
 fn main() {
     tauri_build::try_build(

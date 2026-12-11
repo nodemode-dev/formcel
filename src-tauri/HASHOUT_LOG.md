@@ -31,3 +31,10 @@ Copied from the family's file (FormVis 2.10.1) with the variable and the message
 - logged: v0.50.0 · 2026-12-11
 
 Copied whole from the family's file. `DESKTOP` names the entry `ai.nodemode.formcel` (the bundle identifier, so the icon and the deb's own entry share a name), FormCel, the catalogue summary from FormCompiler's `apps/formcel.json` and `Office;Spreadsheet;`. `setup` calls `desktop_entry::sync` first on Linux, after `use_system_wayland` has restarted the program when it had to; outside an AppImage the answer is `none` and nothing is written. The state is managed only on Linux; on macOS and Windows the two commands answer `{ "outcome": "none", "appimage": false, "enabled": false, "path": "" }`, so the window code is the same everywhere. Both commands are in `APP_COMMANDS` and allowed for the main window, whose page comes from the engine's 127.0.0.1 origin. The derive needs `serde` as a direct dependency; it was already in the lock through Tauri, so the lock only lists it under `formcel-desktop` (seen with `cargo check`, then `cargo check --locked`).
+
+### src/ui_scale.rs, src/main.rs · interface size as the window's page zoom
+- refers-to: src/ui_scale.rs, src/main.rs (open_main, invoke_handler), build.rs (APP_COMMANDS), capabilities/default.json
+- kind: decision
+- logged: v0.50.0 · 2026-12-11
+
+Copied whole from the family's file: the scale lives in `ui-scale.json` in the app's config folder (50 to 200%), and `apply` sets the web view's zoom. FormCel's main window is built in `open_main` with its own `on_page_load` (the traffic lights); `ui_scale::apply` is called first in that handler for every load event, so a reload gets the saved scale too. The window is concealed until the page says `app_ready` (reveal.rs), so it never shows at the wrong size. The engine runs on a new port every start, so the page's own storage does not carry the scale between starts in the desktop app; the file here does. `ui_scale_get` and `ui_scale_set` are registered, listed in `APP_COMMANDS` and allowed with `core:webview:allow-set-webview-zoom` for the main window.

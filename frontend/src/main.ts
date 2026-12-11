@@ -1,3 +1,4 @@
+import { bootScale, syncScale } from './ui/ui-scale';
 import { engine } from './engine';
 import { activateAll } from './extensions/registry';
 import { App } from './app';
@@ -9,6 +10,8 @@ import { fontsOrTimeout, revealApp, wantsCustomTitleBar } from './ui/desktop';
 import { loadWindowKey } from './ui/window-key';
 import { desktopEntryNotice } from './ui/desktop-entry';
 
+bootScale();
+void syncScale();
 registerPwa();
 
 interface Health {

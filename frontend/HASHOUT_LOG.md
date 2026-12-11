@@ -1169,3 +1169,10 @@ The adapter lists `grok` in `tabs().builtin` and its kind union, `agentStatus()`
 - logged: v0.50.0 · 2026-12-11
 
 The shell writes the AppImage's menu entry before the window opens (src-tauri log). On start the window asks `desktop_entry_status` once; only when the answer is `added` (the first start, or the first after the entry was turned back on) it shows one notice: "FormCel was added to your applications menu. You can remove it now or turn this off at any time in Preferences, General." with Remove and Close. It is FormCel's own message bar (the `fc-secbar` the macro warning uses, placed after the ribbon), tinted with the accent instead of the warning colour, and no new overlay. The notice is put in before the window is revealed (main.ts waits for it with the app, inside the same 2.5 second limit), so the ribbon and grid never move after the first paint. Remove calls `desktop_entry_set(false)`, which removes the entry and its icons and keeps it off; the bar then says so and Remove goes. Preferences, General has "Add to the applications menu (AppImage)" in its own group, hidden unless the shell says the app runs as an AppImage; outside the desktop app `shell` answers nothing, so the browser window shows neither. The brief's wording says "Settings"; FormCel's dialog is Preferences, so the sentence names it.
+
+### Interface size, the engine
+- refers-to: src/ui/ui-scale.ts (copied whole); src/main.ts
+- kind: decision
+- logged: v0.50.0 · 2026-12-11
+
+`ui-scale.ts` is the family's file. `bootScale()` is the first statement of the entry module: in a browser tab it sets CSS `zoom` on the root from `formai.uiScale` before the app is built (and `#app` stays hidden until `app-ready`), and in the desktop app it does nothing because the shell has already zoomed the web view. `syncScale()` then copies the shell's saved scale into the page's storage, because the desktop window's origin has a new port every start. FormCel's text size (Accessibility) is not an interface scale: it changes the font tokens only, so it stays, and both can apply together.
