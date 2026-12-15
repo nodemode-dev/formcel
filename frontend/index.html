@@ -117,6 +117,12 @@
   r.setAttribute('data-ft-dock-w', String(w));
   r.style.setProperty('--ft-dock-size', h + 'px');
   r.style.setProperty('--ft-dock-wsize', w + 'px');
+  var plat = window.__FORM_PLATFORM__;
+  if (plat && plat.os === 'android') {
+    r.setAttribute('data-platform', 'android');
+    r.setAttribute('data-form', plat.form === 'desktop' || plat.form === 'tablet' ? plat.form : 'phone');
+    if (plat.keyboard) r.setAttribute('data-keys', '');
+  }
   if (window.__TAURI_INTERNALS__) {
     if (/Mac/.test(navigator.platform)) r.classList.add('has-overlay-titlebar', 'has-native-menus');
     else if (window.__FORMCEL_TITLEBAR === 'desktop') r.classList.add('has-desktop-titlebar');
@@ -155,6 +161,7 @@
   <link rel="stylesheet" href="/src/styles/dock-tokens.css">
   <link rel="stylesheet" href="/src/dock/dock.css">
   <link rel="stylesheet" href="/src/styles/terminal.css">
+  <link rel="stylesheet" href="/src/styles/android.css">
 </head>
 <body>
   <div id="app"></div>

@@ -3,8 +3,10 @@ import { jsonLegacy } from './dock/state';
 import { ApiError, dockApi as api, socketTo } from './ui/dock-api';
 import { outsideAgents } from './ui/outside-agents';
 import { isMac } from './ui/rb-dom';
+import { onAndroid } from './ui/android';
 import { ASSISTANT_LABEL, mountDockAssistant } from './ui/dock-assistant';
 import { icon } from './ui/icons';
+import { mountTermux, TERMUX_LABEL } from './ui/termux';
 import { keyHeaders } from './ui/window-key';
 
 function socketChannel(socket: WebSocket): DockChannel {
@@ -34,6 +36,7 @@ function socketChannel(socket: WebSocket): DockChannel {
 type Extra = 'antigravity' | 'grok' | 'opencode' | 'ollama';
 
 const assistantTab = { id: 'assistant', label: ASSISTANT_LABEL, icon: icon('agentChat'), mount: mountDockAssistant };
+const termuxTab = { id: 'termux', label: TERMUX_LABEL, icon: icon('terminal'), mount: mountTermux };
 
 export function formcelDock(): DockAdapter<Extra> {
   return {
@@ -50,7 +53,7 @@ export function formcelDock(): DockAdapter<Extra> {
     isDockChord: (e) => (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.code === 'KeyJ' && !e.repeat && !document.querySelector('.fc-modal:not([hidden])'),
     chordLabel: () => `${isMac ? 'Cmd' : 'Ctrl'}+J`,
     passKey: (e) => (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key === ',',
-    tabs: () => ({ builtin: ['chat', 'shell', 'claude', 'codex', 'opencode', 'grok', 'cursor', 'antigravity', 'ollama'], own: [assistantTab] }),
+    tabs: () => (onAndroid() ? { builtin: [], own: [assistantTab, termuxTab] } : { builtin: ['chat', 'shell', 'claude', 'codex', 'opencode', 'grok', 'cursor', 'antigravity', 'ollama'], own: [assistantTab] }),
     classes: { iconButton: 'fc-tool', button: 'fc-btn', primaryButton: 'fc-btn-primary', input: 'fc-input', select: 'fc-input', note: 'fc-note' },
     t: (_key, english) => english,
     onTheme: () => undefined,

@@ -9,7 +9,9 @@ import { CaptionButtons, TitleTools } from './ui/titlebar';
 import { fontsOrTimeout, revealApp } from './ui/desktop';
 import { loadWindowKey } from './ui/window-key';
 import { desktopEntryNotice } from './ui/desktop-entry';
+import { mountAndroid } from './ui/android';
 
+mountAndroid();
 bootScale();
 void syncScale();
 registerPwa();
