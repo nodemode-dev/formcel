@@ -1,8 +1,9 @@
 import { keyHeaders, presentKey } from './window-key';
 
-export type AgentProgram = 'codex' | 'cursor' | 'antigravity' | 'grok';
+export type AgentProgram = 'codex' | 'cursor' | 'antigravity' | 'grok' | 'opencode' | 'ollama';
+export const AGENT_PROGRAMS: readonly AgentProgram[] = ['codex', 'opencode', 'grok', 'cursor', 'antigravity', 'ollama'];
 export interface TerminalInfo { id: string; title: string; cwd?: string; alive: boolean; kind: 'shell' | 'claude' | 'agent' | AgentProgram }
-export interface ClaudeCodeStatus { installed: boolean; version: string | null; install: string; signedIn: boolean | null }
+export interface ClaudeCodeStatus { installed: boolean; version: string | null; install: string; signedIn: boolean | null; label?: string; note?: string }
 export interface ClaudeOpen { prompt?: string; resume?: string; cols?: number; rows?: number; fresh?: boolean }
 export type AgentMode = 'ask' | 'auto-edits' | 'plan';
 export interface ClaudeStatus { installed: boolean; path: string | null; version: string | null; signedIn: boolean | null; install: string; running: boolean; state: string; mode: AgentMode; session: string | null; modes: AgentMode[] }
@@ -81,9 +82,9 @@ export const dockApi = {
     let told: Partial<Record<'claude' | AgentProgram, Partial<ClaudeCodeStatus>>>;
     try { told = (await (await request('/agents/status')).json()) as typeof told; } catch { return null; }
     const out: Partial<Record<'claude' | AgentProgram, ClaudeCodeStatus>> = {};
-    for (const name of ['claude', 'codex', 'cursor', 'antigravity', 'grok'] as const) {
-      const p = told[name];
-      if (p) out[name] = { installed: p.installed === true, version: p.version ?? null, install: p.install ?? '', signedIn: p.signedIn ?? null };
+    for (const name of ['claude', ...AGENT_PROGRAMS] as const) {
+      const p = told[name] as (Partial<ClaudeCodeStatus> & { title?: string }) | undefined;
+      if (p) out[name] = { installed: p.installed === true, version: p.version ?? null, install: p.install ?? '', signedIn: p.signedIn ?? null, label: p.title, ...(p.note ? { note: p.note } : {}) };
     }
     return out;
   },

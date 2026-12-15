@@ -45,10 +45,13 @@
       "shell",
       "claude",
       "codex",
+      "opencode",
+      "grok",
       "cursor",
       "antigravity",
-      "grok",
-      "agent"
+      "ollama",
+      "agent",
+      "assistant"
     ]
   },
   "extensions": null

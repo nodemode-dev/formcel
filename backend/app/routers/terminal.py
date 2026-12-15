@@ -70,7 +70,7 @@ class ClaudeBody(BaseModel):
 
 
 class AgentBody(BaseModel):
-    kind: Literal["codex", "cursor", "antigravity", "grok"]
+    kind: Literal["codex", "cursor", "antigravity", "grok", "opencode", "ollama"]
     cols: int = Field(100, ge=10, le=500)
     rows: int = Field(30, ge=4, le=200)
 

@@ -3,6 +3,8 @@ import { jsonLegacy } from './dock/state';
 import { ApiError, dockApi as api, socketTo } from './ui/dock-api';
 import { outsideAgents } from './ui/outside-agents';
 import { isMac } from './ui/rb-dom';
+import { ASSISTANT_LABEL, mountDockAssistant } from './ui/dock-assistant';
+import { icon } from './ui/icons';
 import { keyHeaders } from './ui/window-key';
 
 function socketChannel(socket: WebSocket): DockChannel {
@@ -29,12 +31,17 @@ function socketChannel(socket: WebSocket): DockChannel {
   };
 }
 
-export function formcelDock(): DockAdapter<'antigravity' | 'grok'> {
+type Extra = 'antigravity' | 'grok' | 'opencode' | 'ollama';
+
+const assistantTab = { id: 'assistant', label: ASSISTANT_LABEL, icon: icon('agentChat'), mount: mountDockAssistant };
+
+export function formcelDock(): DockAdapter<Extra> {
   return {
     words: {
       app: 'FormCel', noun: 'workbook', start: './formcel', example: 'add a total under this column',
       lead: "Ask Claude about your workbook in the line below. It works through FormCel's own tools, and every change shows here and in the window.",
     },
+    strings: { grok: 'Grok Build' },
     placement: {
       mode: 'own',
       storage: { key: 'formcel.dock', legacy: jsonLegacy(['formcel.terminal'], true) },
@@ -43,7 +50,7 @@ export function formcelDock(): DockAdapter<'antigravity' | 'grok'> {
     isDockChord: (e) => (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.code === 'KeyJ' && !e.repeat && !document.querySelector('.fc-modal:not([hidden])'),
     chordLabel: () => `${isMac ? 'Cmd' : 'Ctrl'}+J`,
     passKey: (e) => (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key === ',',
-    tabs: () => ({ builtin: ['chat', 'shell', 'claude', 'codex', 'cursor', 'antigravity', 'grok'] }),
+    tabs: () => ({ builtin: ['chat', 'shell', 'claude', 'codex', 'opencode', 'grok', 'cursor', 'antigravity', 'ollama'], own: [assistantTab] }),
     classes: { iconButton: 'fc-tool', button: 'fc-btn', primaryButton: 'fc-btn-primary', input: 'fc-input', select: 'fc-input', note: 'fc-note' },
     t: (_key, english) => english,
     onTheme: () => undefined,
