@@ -30,6 +30,8 @@ Commands that take params get them in `run_command`'s `params` (on the command l
 | `view.dashboard` | | Turns dashboard view on or off for the sheet |
 | `report.run` | `template`, `sql`, `out` | Has FormTxt write a list report of the workbook database |
 
+FormCel's own assistant (`assistant.panel`) and `=AI()` answer through the model provider the person chose in Options, Assistant and Services: OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio or one of their own. Keys are the person's; never ask for one or try to set it. On Android the same commands run in FormCel for Android, where the terminal and `=PY` cells are not available; agents there run inside Termux.
+
 A workbook asks the person before its formulas read local files or web pages; until they answer, those cells show `#N/A`. Do not try to answer that question or the database question yourself.
 
 ## How to work

@@ -15,6 +15,7 @@ FormCel is the Form family's spreadsheet app. This skill is for changing its cod
 | `backend/` | FastAPI engine process on `127.0.0.1:8199` (`FORMCEL_PORT`), behind `app/local_guard.py`; routers in `app/routers`, services in `app/services` |
 | `frontend/` | TypeScript and Vite window on `localhost:5199`, `/api` and `/mcp` proxied to the engine; commands in `src/ui/commands.ts` |
 | `src-tauri/` | the desktop shell; it starts the frozen engine with `FORMCEL_PORT=0` |
+| `android/` | the Android shell (Kotlin, Chaquopy, WebView), built by `setup/build_android` |
 | `setup/` | build and freeze helpers (`lib.sh`, functions prefixed `fc_`), and the agent kit: `mcp_stdio.py`, `agents.py`, `catalogue.py`, `mcpb.py` with `mcpb/manifest.json` |
 | `.claude/skills`, `.agents/skills` | these skills; `.agents/skills` is a mirror written by `./formcel agents sync` |
 | `agents/manifest.json` | what FormCel offers agents: the MCP tools, which only read and which wait for the person's Allow, the transports, the skills and the dock. Written by `./formcel agents sync` from `TOOLS` in `backend/app/routers/mcp.py`, `.claude/skills` and `DOCK` in `setup/agents.py`; never edited by hand |
@@ -29,6 +30,7 @@ FormCel is the Form family's spreadsheet app. This skill is for changing its cod
 | The window: ribbon, dialogs, grid, dock | `frontend/src`. Tokens for colour, z-index from `styles/z-layers.css`, inline `currentColor` SVG in `src/ui/icons.ts`, build once then patch in place. Check with `npx tsc --noEmit` |
 | A window command agents can run | register it with `registerCommand` (id, title, description, `changes`); the window mirrors the catalogue to `PUT /api/commands` and runs it for `/api/live` |
 | Terminals, Claude Code tabs, the Chat tab, child processes | load `sub-skills/terminal-operator/SUB-SKILL.md` |
+| Android, the assistant's model providers and keys, the titlebar, the Linux desktop-titlebar setting, the macOS global menu | load `sub-skills/android-providers-menus/SUB-SKILL.md` |
 | Skills, `.mcp.json`, `.cursor`, `.codex`, `.claude-plugin`, the extension | edit `.claude/skills`, then `./formcel agents sync`; check with `./formcel agents check` and `./formcel mcpb check` |
 | An MCP tool added, renamed or re-annotated, or a skill or sub-skill folder added or removed | run `./formcel agents sync` in the same change so `agents/manifest.json` follows; `./formcel agents check` and `backend/tests/test_agent_manifest.py` fail when it does not |
 
