@@ -71,8 +71,15 @@ def _file_secret(group: str | None, field: str):
 
 
 def api_token() -> str:
-    read, _, clear = _file_secret(None, "api_token")
-    return secrets.get("api", read, clear) or ""
+    read, write, clear = _file_secret(None, "api_token")
+    return secrets.get("api", read, clear, write) or ""
+
+
+def api_token_state() -> tuple[bool, str]:
+    try:
+        return bool(api_token()), ""
+    except secrets.Unreadable as e:
+        return True, str(e)
 
 
 def set_api_token(value: str) -> None:

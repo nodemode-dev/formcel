@@ -94,7 +94,8 @@ export function tokenPanel(): Panel {
   bar.append(make, drop, docs);
   const paint = async (): Promise<void> => {
     try {
-      const s = await api<{ enabled: boolean }>('GET', '/api/settings/api');
+      const s = await api<{ enabled: boolean; error?: string }>('GET', '/api/settings/api');
+      if (s.error) return setText(state, s.error);
       setText(state, s.enabled ? 'A token is required for the REST API: send Authorization: Bearer TOKEN.' : 'No token is set: REST calls from this computer can read, and a call that changes anything is refused until a token is made.');
     } catch {
       setText(state, 'The engine process could not be reached.');

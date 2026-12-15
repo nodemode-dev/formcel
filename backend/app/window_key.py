@@ -204,7 +204,7 @@ logging.getLogger("uvicorn.access").addFilter(HideTickets())
 def rest_token_set() -> bool:
     from .services import aiclient
 
-    return bool(aiclient.api_token())
+    return aiclient.api_token_state()[0]
 
 
 def is_open(path: str) -> bool:

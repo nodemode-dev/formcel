@@ -176,13 +176,17 @@ class TokenIn(BaseModel):
 
 @router.get("/settings/api")
 def get_api() -> dict:
-    return {"enabled": bool(aiclient.api_token())}
+    enabled, error = aiclient.api_token_state()
+    return {"enabled": enabled, "error": error}
 
 
 @router.put("/settings/api")
 def put_api(body: TokenIn) -> dict:
     token = secrets.token_urlsafe(24) if body.generate else (body.token or "").strip()
-    aiclient.set_api_token(token)
+    try:
+        aiclient.set_api_token(token)
+    except aiclient.secrets.Unreadable as e:
+        raise HTTPException(422, str(e))
     return {"enabled": bool(token), "token": token if body.generate else ""}
 
 
@@ -195,7 +199,10 @@ bearer = HTTPBearer(auto_error=False, description="The token made under More, RE
 
 
 def guard(cred: HTTPAuthorizationCredentials | None = Depends(bearer)) -> None:
-    token = aiclient.api_token()
+    try:
+        token = aiclient.api_token()
+    except aiclient.secrets.Unreadable as e:
+        raise HTTPException(401, f"{e} (Options, Assistant and Services, REST API token).")
     if token and not secrets.compare_digest((cred.credentials if cred else "").encode(), token.encode()):
         raise HTTPException(401, "Send the API token as Authorization: Bearer TOKEN.", headers={"WWW-Authenticate": "Bearer"})
 

@@ -12,6 +12,7 @@ export interface Provider {
   key_set: boolean;
   last4: string | null;
   local: boolean;
+  key_error?: string;
 }
 
 export interface Providers {
@@ -89,6 +90,7 @@ export function providerEditor(onSaved: (s: Providers) => void = () => undefined
     forget.hidden = !p.key_set;
     drop.hidden = !custom;
     const on = data.active === p.id && data.configured;
+    if (p.key_error) return setText(msg, p.key_error);
     setText(msg, on ? `The assistant and =AI() use ${p.name} with ${p.model}. The key is kept ${where(data)}, never in the window or a workbook.` : data.configured ? `The assistant uses another provider now. Choose a model here and press Use this provider to switch.` : 'No model provider is chosen yet, so the assistant works offline with fixed rules. Choose a provider and a model, add its key, then press Use this provider.');
   };
 

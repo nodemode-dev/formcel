@@ -96,8 +96,8 @@ def _key_file(pid: str):
 
 
 def key(pid: str) -> str:
-    read, _, clear = _key_file(pid)
-    return secrets.get(key_ref(pid), read, clear) or ""
+    read, write, clear = _key_file(pid)
+    return secrets.get(key_ref(pid), read, clear, write) or ""
 
 
 def set_key(pid: str, value: str) -> None:
@@ -108,7 +108,10 @@ def set_key(pid: str, value: str) -> None:
         return
     if any(c.isspace() for c in value) or len(value) > 4096:
         raise ProviderError("That does not look like a key.")
-    secrets.put(key_ref(pid), value, write, clear)
+    try:
+        secrets.put(key_ref(pid), value, write, clear)
+    except secrets.Unreadable as e:
+        raise ProviderError(str(e)) from None
 
 
 def _migrated(s: dict) -> dict | None:
@@ -136,7 +139,10 @@ def load() -> dict:
             return normalised(s.get("providers"))
         moved = _migrated(s)
         old_read, _, old_clear = aiclient._file_secret("ai", "key")
-        old_key = secrets.get("ai", old_read, old_clear) or ""
+        try:
+            old_key = secrets.get("ai", old_read, old_clear) or ""
+        except secrets.Unreadable:
+            old_key = ""
         data = normalised(moved)
         s["providers"] = data
         s.pop("ai", None)
@@ -181,8 +187,11 @@ def public() -> dict:
     data = load()
     rows = []
     for p in data["list"]:
-        k = key(p["id"])
-        rows.append({**p, "key_set": bool(k), "last4": k[-4:] if len(k) >= 8 else None, "local": _local(p)})
+        try:
+            k, said = key(p["id"]), ""
+        except secrets.Unreadable as e:
+            k, said = "", str(e)
+        rows.append({**p, "key_set": bool(k), "last4": k[-4:] if len(k) >= 8 else None, "local": _local(p), "key_error": said})
     active = find(data) or {}
     return {"active": data["active"], "list": rows, "configured": bool(active.get("base_url") and active.get("model")), "store": secrets.where(),
             "presets": [p.id for p in PRESETS]}
@@ -220,7 +229,10 @@ def headers(p: dict, path: str) -> dict:
     base = p.get("base_url") or ""
     if not base or not _allowed(base, _local(p)):
         raise ProviderError(f"{p['name']} has no usable address. Set it in the assistant's provider settings.")
-    k = key(p["id"])
+    try:
+        k = key(p["id"])
+    except secrets.Unreadable as e:
+        raise ProviderError(f"{p['name']}: {e}") from None
     if k and not base.startswith("https://") and not LOOPBACK.match(base):
         raise ProviderError(f"FormCel sends {p['name']}'s key only over https or to this computer; change the address to https://.")
     out = {"Accept": "application/json", "User-Agent": f"FormCel/{version.VERSION}"}
