@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.51.0 · 2026-12-15
+
+FormCel for Android, your choice of model provider for the assistant, OpenCode and Ollama in the dock, and FormCel's own titlebar on Linux and Windows.
+
+Added
+
+- FormCel for Android, on tablets, Samsung DeX, Chromebooks and phones running Android 14 or newer (64-bit Arm). It is the same window and calculation engine as on a computer: the desktop layout with a mouse on a wide screen, a touch-sized layout on tablets and one column on phones, with the full menu row on each. Spreadsheets open from Files or from Share in any app, and Save As and every export go through Android's save sheet.
+- On Android, Claude Code, Codex, OpenCode and Grok Build run inside Termux. The dock lists the ones Termux has and explains the two setup steps when it is not ready yet. An Ollama tab reaches an Ollama server by its address and checks that it answers.
+- The assistant and `=AI()` can use OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio or a provider of your own, chosen in Options, Assistant and Services or in the Assistant pane. List models reads the provider's own list. OpenCode's models are each sent to the endpoint they need. The endpoint you set before moves over by itself, key included.
+- OpenCode and Ollama in the terminal dock and under Window, Install Agent Program. An OpenCode tab gets FormCel's tools; an Ollama tab runs the model chosen for the Ollama provider. `./formcel agents install` also sets up OpenCode.
+- An Assistant tab in the dock shows which provider the assistant uses and opens it or its settings.
+- Linux and Windows: FormCel's own titlebar with the menus, the workbook name, minimise, maximise or restore and close, with resize edges on every side. On Linux, View, Use the Desktop's Titlebar switches to your desktop's titlebar with the menus in the row under it.
+
+Changed
+
+- Grok is now shown as Grok Build.
+- macOS: the menus are only in the menu bar at the top of the screen. The Menus in Window option is gone.
+- Keys and the REST token stay in your system password store. Without one, they are now kept encrypted in FormCel's data folder, with the encryption key kept apart in your user settings folder (on Android, protected by the Android Keystore). A key or token an older version saved in plain text is encrypted when FormCel starts and the plain copy removed. A saved key that cannot be read says so and is kept, never dropped; enter it again to replace it.
+- Android: FormCel opens files shared to it only through Android's content addresses, up to 1 GiB.
+
+Not checked here: the Android app was not built or run on a device in this release's checks, and the new titlebar was checked on no Linux or Windows desktop and the menu bar on no Mac.
+
 ## 0.50.0 · 2026-12-11
 
 The FormAI suite release: Grok joins the dock, every agent program can be installed with one click, Windows starts each of them safely, 26 themes, an interface size, and the AppImage in your applications menu.

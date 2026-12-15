@@ -109,6 +109,17 @@
   r.setAttribute('data-ft-dock-w', String(w));
   r.style.setProperty('--ft-dock-size', h + 'px');
   r.style.setProperty('--ft-dock-wsize', w + 'px');
+  var plat = window.__FORM_PLATFORM__;
+  if (plat && plat.os === 'android') {
+    r.setAttribute('data-platform', 'android');
+    r.setAttribute('data-form', plat.form === 'desktop' || plat.form === 'tablet' ? plat.form : 'phone');
+    if (plat.keyboard) r.setAttribute('data-keys', '');
+  }
+  if (window.__TAURI_INTERNALS__) {
+    if (/Mac/.test(navigator.platform)) r.classList.add('has-overlay-titlebar', 'has-native-menus');
+    else if (window.__FORMCEL_TITLEBAR === 'desktop') r.classList.add('has-desktop-titlebar');
+    else r.classList.add('has-caption-buttons');
+  }
 })();
   </script>
   <style>html[data-demo=building] body>*{opacity:0!important;pointer-events:none!important}html[data-demo=building]:before{content:"Starting FormCel";color:#a4a4a4;text-align:center;font:13px -apple-system,Segoe UI,system-ui,sans-serif;position:fixed;top:calc(50% - 30px);left:0;right:0}html[data-demo=building]:after{content:"";background:#222127 linear-gradient(90deg,#f97316,#fdba74) 0 0/60px 3px no-repeat;border-radius:2px;width:180px;height:3px;animation:1.4s ease-in-out infinite alternate demo-start;position:fixed;top:calc(50% - 2px);left:calc(50% - 90px)}@keyframes demo-start{to{background-position:120px 0}}</style>
