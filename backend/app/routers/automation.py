@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 
-from ..services import aiclient, extbooks, extpkg, hostcalls, offline_ai, pquery, ranges, trust, webdata
+from ..services import aiclient, extbooks, extpkg, hostcalls, offline_ai, pquery, providers, ranges, trust, webdata
 from ..services.store import store
 from . import automation_x, queries, restapi, settings_app, settings_x
 from . import vba as vba_router
@@ -97,23 +97,35 @@ def web_tables(body: WebIn) -> dict:
     return {"tables": [{"rows": len(t), "cols": len(t[0]) if t else 0, "preview": t[:6]} for t in tables]}
 
 
-class AiSettingsIn(BaseModel):
-    kind: str = "openai"
-    url: str = ""
-    model: str = ""
-    key: str | None = None
+class ProvidersIn(BaseModel):
+    active: str = ""
+    rows: list[dict] = Field(default_factory=list, max_length=64, alias="list")
+    keys: dict[str, str | None] = Field(default_factory=dict)
 
 
-@router.get("/settings/ai")
-def get_ai() -> dict:
-    return aiclient.public()
+@router.get("/settings/providers")
+def get_providers() -> dict:
+    return providers.public()
 
 
-@router.put("/settings/ai")
-def put_ai(body: AiSettingsIn) -> dict:
+@router.put("/settings/providers")
+def put_providers(body: ProvidersIn) -> dict:
     try:
-        return aiclient.update(body.kind, body.url, body.model, body.key)
-    except ValueError as e:
+        providers.save({"active": body.active, "list": body.rows}, body.keys)
+    except providers.ProviderError as e:
+        raise HTTPException(422, str(e))
+    return providers.public()
+
+
+class ModelsIn(BaseModel):
+    id: str
+
+
+@router.post("/settings/providers/models")
+def provider_models(body: ModelsIn) -> dict:
+    try:
+        return {"models": providers.models(providers.chosen(body.id))}
+    except providers.ProviderError as e:
         raise HTTPException(422, str(e))
 
 
