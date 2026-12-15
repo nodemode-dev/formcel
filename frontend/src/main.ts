@@ -6,7 +6,7 @@ import { mountShell, setStatus } from './ui/shell';
 import { registerPwa } from './pwa';
 import { registerCommand } from './ui/commands';
 import { CaptionButtons, TitleTools } from './ui/titlebar';
-import { fontsOrTimeout, revealApp, wantsCustomTitleBar } from './ui/desktop';
+import { fontsOrTimeout, revealApp } from './ui/desktop';
 import { loadWindowKey } from './ui/window-key';
 import { desktopEntryNotice } from './ui/desktop-entry';
 
@@ -32,11 +32,13 @@ const titlebar = parts.status.closest<HTMLElement>('.fc-titlebar')!;
 const caption = new CaptionButtons(titlebar);
 new TitleTools(titlebar);
 registerCommand({
-  id: 'view.custom-title-bar',
-  title: 'Custom title bar',
-  description: 'Draw the minimize, maximize and close buttons in the title row instead of the system title bar (Windows and Linux).',
+  id: 'view.desktop-title-bar',
+  title: "Use the desktop's titlebar",
+  description: "Linux: use the desktop's own titlebar, with FormCel's menus in the row under it, instead of FormCel's titlebar.",
   changes: false,
-  run: () => { if (wantsCustomTitleBar()) caption.toggle(); },
+  enabled: () => caption.canChoose(),
+  checked: () => caption.desktopTitlebar(),
+  run: () => caption.toggle(),
 });
 registerCommand({ id: 'view.ui-zoom-in', title: 'Interface Zoom In', description: 'Make the whole window larger by 10%, up to 200%. The sheet zoom stays as it is.', changes: false, run: () => void zoomIn() });
 registerCommand({ id: 'view.ui-zoom-out', title: 'Interface Zoom Out', description: 'Make the whole window smaller by 10%, down to 50%. The sheet zoom stays as it is.', changes: false, run: () => void zoomOut() });

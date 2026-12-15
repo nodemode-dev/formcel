@@ -32,17 +32,7 @@ export interface Resolved {
   checked: boolean | null;
 }
 
-export const MENUS_IN_WINDOW_KEY = 'formcel.menusInWindow';
-
 export const isMac = (): boolean => /Mac|iPhone|iPad/.test(navigator.platform);
-
-export function menusInWindow(): boolean {
-  try {
-    return localStorage.getItem(MENUS_IN_WINDOW_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
 
 export function prettyKeys(keys: string): string {
   if (!keys) return '';

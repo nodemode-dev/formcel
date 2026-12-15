@@ -8,24 +8,14 @@ const internals = (): Internals | null => (window as unknown as { __TAURI_INTERN
 export const isDesktop = (): boolean => internals() !== null;
 export const isMac = (): boolean => /Mac/.test(navigator.platform);
 export const wantsOverlayTitleBar = (): boolean => isDesktop() && isMac();
-export const wantsCustomTitleBar = (): boolean => isDesktop() && !isMac();
+export const isLinux = (): boolean => /Linux/.test(navigator.platform) && !/Android/.test(navigator.userAgent);
 
-export const CUSTOM_TITLE_KEY = 'formcel.customTitleBar';
+export type TitlebarMode = 'own' | 'desktop' | 'mac' | 'none';
 
-export function customTitleBarOn(): boolean {
-  try {
-    return localStorage.getItem(CUSTOM_TITLE_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-
-export function setCustomTitleBar(on: boolean): void {
-  try {
-    localStorage.setItem(CUSTOM_TITLE_KEY, on ? '1' : '0');
-  } catch {
-    return;
-  }
+export function titlebarMode(): TitlebarMode {
+  if (!isDesktop()) return 'none';
+  if (isMac()) return 'mac';
+  return (window as Window & { __FORMCEL_TITLEBAR?: string }).__FORMCEL_TITLEBAR === 'desktop' ? 'desktop' : 'own';
 }
 
 export function shell<T = unknown>(cmd: string, args: Record<string, unknown> = {}): Promise<T | undefined> {

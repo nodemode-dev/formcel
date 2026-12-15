@@ -1,19 +1,23 @@
 import { listCommands, runCommand } from './commands';
 import { colour, userName } from './collab';
-import { customTitleBarOn, setCustomTitleBar, windowCall, wantsCustomTitleBar, wantsOverlayTitleBar } from './desktop';
+import { isLinux, shell, titlebarMode, windowCall, wantsOverlayTitleBar, type TitlebarMode } from './desktop';
 import { icons } from './icons';
 
 const interactive = 'button, input, textarea, select, a, [contenteditable], .fc-search-pop';
+const EDGES = ['North', 'South', 'East', 'West', 'NorthEast', 'NorthWest', 'SouthEast', 'SouthWest'] as const;
 
 export class CaptionButtons {
   private readonly box: HTMLElement;
   private readonly max: HTMLButtonElement;
+  private mode: TitlebarMode = titlebarMode();
+  private wide = false;
 
   constructor(header: HTMLElement) {
     const root = document.documentElement;
     this.box = header.querySelector<HTMLElement>('.fc-caption')!;
     this.max = this.box.querySelector<HTMLButtonElement>('[data-cap="max"]')!;
     if (wantsOverlayTitleBar()) root.classList.add('has-overlay-titlebar');
+    if (this.mode === 'own' || this.mode === 'desktop') this.edges();
     header.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 || e.detail > 1) return;
       if ((e.target as Element).closest(interactive) || !(wantsOverlayTitleBar() || this.active())) return;
@@ -36,25 +40,56 @@ export class CaptionButtons {
   }
 
   private active(): boolean {
-    return wantsCustomTitleBar() && customTitleBarOn();
+    return this.mode === 'own';
+  }
+
+  desktopTitlebar(): boolean {
+    return this.mode === 'desktop';
+  }
+
+  canChoose(): boolean {
+    return isLinux() && (this.mode === 'own' || this.mode === 'desktop');
   }
 
   sync(): void {
     const want = this.active();
+    const root = document.documentElement;
     this.box.hidden = !want;
-    document.documentElement.classList.toggle('has-caption-buttons', want);
-    if (wantsCustomTitleBar()) void windowCall('set_decorations', { value: !want });
+    root.classList.toggle('has-caption-buttons', want);
+    root.classList.toggle('has-desktop-titlebar', this.mode === 'desktop');
     if (want) this.look();
   }
 
-  toggle(): void {
-    setCustomTitleBar(!customTitleBarOn());
+  async toggle(): Promise<void> {
+    if (!this.canChoose()) return;
+    const got = await shell<{ mode: TitlebarMode }>('titlebar_set', { desktop: this.mode !== 'desktop' });
+    if (got?.mode === 'own' || got?.mode === 'desktop') this.mode = got.mode;
     this.sync();
+  }
+
+  private edges(): void {
+    const box = document.createElement('div');
+    box.className = 'fc-edges';
+    box.setAttribute('aria-hidden', 'true');
+    for (const edge of EDGES) {
+      const grip = document.createElement('div');
+      grip.className = 'fc-edge';
+      grip.dataset.edge = edge;
+      grip.addEventListener('mousedown', (e) => {
+        if (e.button !== 0 || !this.active() || this.wide) return;
+        e.preventDefault();
+        void windowCall('start_resize_dragging', { value: edge });
+      });
+      box.appendChild(grip);
+    }
+    document.body.appendChild(box);
   }
 
   private look(): void {
     if (!this.active()) return;
     void windowCall<boolean>('is_maximized').then((on) => {
+      this.wide = on === true;
+      document.documentElement.classList.toggle('is-maximized', this.wide);
       const label = on ? 'Restore' : 'Maximize';
       const svg = on ? icons.capRestore : icons.capMax;
       if (this.max.getAttribute('aria-label') === label) return;
