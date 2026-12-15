@@ -9,6 +9,7 @@ import tempfile
 import threading
 from pathlib import Path
 
+from .. import config
 from . import aiclient
 
 TIMEOUT = 8
@@ -16,10 +17,12 @@ MAX_CODE = 8000
 
 CHILD = Path(__file__).with_name("pyrun_child.py")
 def enabled() -> bool:
-    return bool(aiclient.load_settings().get("python_cells"))
+    return not config.ANDROID and bool(aiclient.load_settings().get("python_cells"))
 
 
 def set_enabled(on: bool) -> dict:
+    if on and config.ANDROID:
+        raise PyError(config.not_on_android("Running Python in cells (=PY)"))
     with aiclient.SETTINGS:
         s = aiclient.load_settings()
         if on:

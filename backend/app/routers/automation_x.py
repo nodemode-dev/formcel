@@ -33,7 +33,10 @@ def get_python() -> dict:
 
 @router.put("/settings/python")
 def put_python(body: PythonIn) -> dict:
-    return pysand.set_enabled(body.enabled)
+    try:
+        return pysand.set_enabled(body.enabled)
+    except pysand.PyError as e:
+        raise HTTPException(422, str(e))
 
 
 @router.get("/runtime")
