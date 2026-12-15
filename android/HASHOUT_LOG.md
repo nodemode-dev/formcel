@@ -25,6 +25,10 @@ A content URI from VIEW or SEND is copied into `files/FormCel/Inbox` under a saf
 ## 3. The secrets key (FormSecretKey.load)
 
 `SecretKey.kt` is the family's shared file, unchanged but for the package line. Before Python starts, `Engine` calls `FormSecretKey.load(context, "formcel-secrets")`: a random 32-byte data key wrapped by an AES-GCM key that never leaves the Android Keystore, the wrapped blob in `noBackupFilesDir/formcel-secrets.wrapped`. The bytes go to `formcel_android.start` in the process (never an environment variable) and are zeroed in Kotlin right after; the engine hands them to `form_secrets.configure`, which seals provider keys and the REST token in `files/FormCel/secrets.sealed`. If the Keystore or the blob cannot be used, `SecretKeyError` stops the start and the app shows its message as it is; nothing is ever made anew over an existing key.
+
+## 3a. Intents take content only
+
+The VIEW filter has only the `content` scheme. `MainActivity.take` and `Files.bringIn` refuse any other scheme in VIEW data or SEND `EXTRA_STREAM`, and the copy into the inbox stops at 1 GiB, removing the partial file.
 ## 4. Form factor (MainActivity.formFactor, platformScript)
 
 As FormPDF, plus `keyboard` (a hardware keyboard is attached and not hidden), which the window uses for its shortcut hints. Changes are pushed with a fresh document-start script and a `form-platform` event, never a reload.

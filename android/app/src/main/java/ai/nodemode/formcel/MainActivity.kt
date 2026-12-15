@@ -2,6 +2,7 @@ package ai.nodemode.formcel
 
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
+import android.content.ContentResolver
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
@@ -198,6 +199,10 @@ class MainActivity : AppCompatActivity() {
             else -> null
         } ?: return
         intent.action = Intent.ACTION_MAIN
+        if (uri.scheme != ContentResolver.SCHEME_CONTENT) {
+            Toast.makeText(this, R.string.open_failed, Toast.LENGTH_LONG).show()
+            return
+        }
         io.execute {
             val file = Files.bringIn(this, uri)
             runOnUiThread {
