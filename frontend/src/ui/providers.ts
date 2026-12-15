@@ -25,7 +25,17 @@ const ADD = '+add';
 const plain = (p: Provider) => ({ id: p.id, kind: p.kind, name: p.name, base_url: p.base_url, model: p.model, key_ref: p.key_ref, ...(p.api ? { api: p.api } : {}) });
 const failure = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
-export const loadProviders = (): Promise<Providers> => api<Providers>('GET', '/api/settings/providers');
+function syncOptions(parent: HTMLSelectElement | HTMLDataListElement, want: ReadonlyArray<readonly [string, string]>): void {
+  want.forEach(([v, t], i) => {
+    let o = parent.children[i] as HTMLOptionElement | undefined;
+    if (!o) o = parent.appendChild(new Option(t, v));
+    if (o.value !== v) o.value = v;
+    if (o.text !== t) o.text = t;
+  });
+  while (parent.children.length > want.length) parent.lastElementChild!.remove();
+}
+
+export const loadProviders =(): Promise<Providers> => api<Providers>('GET', '/api/settings/providers');
 
 export function providerEditor(onSaved: (s: Providers) => void = () => undefined): { el: HTMLElement; refresh(): Promise<void> } {
   let data: Providers | null = null;
@@ -54,13 +64,12 @@ export function providerEditor(onSaved: (s: Providers) => void = () => undefined
   root.append(pick.el, name.el, url.el, style.el, model.el, key.el, bar, msg);
 
   const row = (): Provider | undefined => data?.list.find((p) => p.id === current);
-  const where = (s: Providers): string => (s.store.store === 'system' ? "in your system's password store" : 'in a file in the data folder that only you can read');
+  const where = (s: Providers): string => (s.store.store === 'system' ? "in your system's password store" : 'in an encrypted file in the data folder that only you can read');
 
   const paintOptions = (): void => {
     if (!data) return;
     const want = [...data.list.map((p) => [p.id, p.kind === 'custom' ? `${p.name} (your own)` : p.name] as const), [ADD, 'Add your own provider...'] as const];
-    const same = sel.options.length === want.length && want.every(([v, t], i) => sel.options[i].value === v && sel.options[i].text === t);
-    if (!same) sel.replaceChildren(...want.map(([v, t]) => new Option(t, v)));
+    syncOptions(sel, want);
     pick.set(current);
   };
 
@@ -104,7 +113,7 @@ export function providerEditor(onSaved: (s: Providers) => void = () => undefined
       return;
     }
     current = id;
-    list.replaceChildren();
+    syncOptions(list, []);
     paintRow();
   };
 
@@ -149,7 +158,7 @@ export function providerEditor(onSaved: (s: Providers) => void = () => undefined
         const typed = key.input.value.trim();
         if (typed) await send(edited(), { [current]: typed }, data?.active ?? current, '');
         const r = await api<{ models: { id: string }[] }>('POST', '/api/settings/providers/models', { id: p.id });
-        list.replaceChildren(...r.models.map((m) => new Option(m.id, m.id)));
+        syncOptions(list, r.models.map((m) => [m.id, m.id] as const));
         setText(msg, r.models.length ? `${p.name} offers ${r.models.length} models. Pick one in Model, then press Use this provider.` : `${p.name} listed no models. Type the model id instead.`);
       } catch (err) {
         setText(msg, failure(err));

@@ -114,7 +114,7 @@ export function tokenPanel(): Panel {
       await paint();
     });
   });
-  return { el: wrap(state, bar, shown, note('A new token is shown once. The engine keeps it in the system password store when there is one, otherwise in a file only you can read.')), refresh: paint };
+  return { el: wrap(state, bar, shown, note('A new token is shown once. The engine keeps it in the system password store when there is one, otherwise in an encrypted file only you can read.')), refresh: paint };
 }
 
 export function pythonPanel(): Panel {
