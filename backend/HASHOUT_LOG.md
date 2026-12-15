@@ -858,3 +858,29 @@ The formula set runs on `formcel_engine.Workbook` directly with answers known fr
 The owner's decision D3: a Windows engine is packaged with no console window in every app, as FormWeb's is. Both freeze scripts now give PyInstaller `--noconsole` on Windows unless `FORMCEL_ENGINE_WINDOWED=0`. The shell already starts the engine with no window and reads its key line and address from pipes, which a windowed engine still has. When the engine is started with no streams at all (from Explorer, or the `--selfcheck` step of the `.bat`), `engine_main.py` replaces each missing stream with the null device before anything prints, so `--selfcheck` still runs and its exit code still decides the build; its words are not seen there. Checked with `bash -n` and by reading the `.bat`; no Windows build has shown it.
 
 This entry was first written to `setup/HASHOUT_LOG.md`. The scripts job of CI runs `bash -n` on every file in `setup/` that is not `.bat` or `.py`, so a markdown file there fails it; the entry lives here beside the other `setup/freeze_backend` entries instead, and `setup/` holds scripts only.
+
+## v0.51.0 entries
+
+### services/providers.py, services/aiclient.py, routers/automation.py · the provider setting (contract C2)
+- kind: feat
+- logged: v0.51.0 · 2026-12-15
+
+FormCel already had one model endpoint (`ai` in settings.json: kind, url, model, and the key `ai` in the password store). It becomes `providers` in C2's shape: the nine presets and any number of own entries, `active` naming one. `load()` moves an old `ai` setting into `custom-1` ("My provider") on first read, keeps its API style as `api: anthropic` when it was Anthropic Messages, moves its key to `provider:custom-1` and drops `ai`. The assistant counts as configured only when the active entry has an address and a model; until then `NotConfigured` keeps the offline planner, as before. `wire()` picks the endpoint: Anthropic and own Anthropic-style entries use Messages; OpenCode uses `/responses` for `gpt-` ids, the Anthropic endpoint for ids the live model list marks as messages, and chat completions otherwise; every other preset uses chat completions. A stored OpenCode address of `https://opencode.ai/zen/v1` is kept, since it still answers. Keys go only to https addresses or this computer. Routes: `GET`/`PUT /api/settings/providers` (window key, as every `/api/` route) and `POST /api/settings/providers/models`. `/api/settings/ai` is gone; the window was its only caller.
+
+### services/secrets.py · keys sealed when there is no password store (C5 clarification)
+- kind: feat
+- logged: v0.51.0 · 2026-12-15
+
+The fallback used to keep a key as plain text in settings.json (mode 0600). The orchestrator's clarification asks for an encrypted file, never a memory-only store. `seal()` writes `enc:v1:` and AES-GCM (cryptography, already shipped for msoffcrypto) with a 32-byte key from `FORMCEL_SECRETS_KEY` (Android: unwrapped from the Keystore by the shell) or, on a computer, from `secrets.key` in the data folder (0600, made once). A plain value written by an older version still reads and is sealed the next time it is saved. A value that no longer opens (a lost key file) reads as missing, so the person is asked again.
+
+### services/agent_programs.py, services/claude_code.py, routers/terminal.py, routers/mcp.py · OpenCode, Ollama, Grok Build (C3)
+- kind: feat
+- logged: v0.51.0 · 2026-12-15
+
+OpenCode and Ollama are registered with the shared finder through `agent_lookup.register` (the finder file stays the family's copy and keeps its hash); Grok's title becomes Grok Build there and in `PROGRAMS`. An OpenCode tab gets `OPENCODE_CONFIG` pointing at a private file in `agent-tabs/opencode` that names `formcel_tab` as a remote MCP server whose header is `{env:FORMCEL_INAPP_TOKEN}`, so the token is never written; the file goes when the tab closes. An Ollama tab runs `ollama run` with the Ollama provider's model, else the first local model, else `ollama list`; it needs no MCP entry. When no `ollama` program is found, the status adds a note if a server answers at the Ollama provider's address (2 second probe). The test expectations that pin the program list and Grok's title (`tests/test_agent_programs.py`, `tests/test_dock_module.py`) were updated in the same commit.
+
+### formcel_android.py, routers/android.py, config.py · the engine on Android (C5)
+- kind: feat
+- logged: v0.51.0 · 2026-12-15
+
+As FormPDF: the shell calls `formcel_android.start(home, secretsKey)`, which sets the environment before `app` is imported (data in `files/FormCel`, `FORMCEL_PLATFORM=android`, the window from `formcel_dist`, the notices from `FORMCEL_NOTICES`), starts uvicorn in a thread with the asyncio loop, h11 and wsproto, and returns the address and the window key. `config.ANDROID` and `not_on_android()` give the one sentence used where Android cannot start a program: the terminal (`terminal._spawn`) and `=PY` cells (`pysand`). VBA, Apps Script and OCR already say their program is missing. `/api/android/inbox/[name]` gives a shared file to the window once and removes it; `/api/android/outbox` writes a download under `Exports/Android` for the shell's save sheet. Both answer 404 off Android. Checked here by starting `formcel_android.start` on Linux.

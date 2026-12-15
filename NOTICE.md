@@ -41,7 +41,9 @@ This table is the human list. The full licence texts (copyright lines, condition
 | Libraries inside the Pillow wheel | libjpeg, libpng, libtiff, libwebp, libavif, OpenJPEG, Little CMS, HarfBuzz, Brotli, zstd, xz, libxcb: permissive (see the wheel's LICENSE); FreeType 2.14.3 used under the FreeType License | engine process. Portions of this software are copyright (c) 2026 The FreeType Project (www.freetype.org). All rights reserved. |
 | chardet | 0BSD (7.7.0) | development install only: a dependency of a dependency; the desktop freeze excludes it (`--exclude-module chardet`) |
 | msoffcrypto-tool 5.4.2 | MIT | engine process: password-protected files (`backend/app/services/crypto.py`) |
-| cryptography | Apache-2.0 or BSD-3-Clause | engine process: used by msoffcrypto-tool |
+| cryptography | Apache-2.0 or BSD-3-Clause | engine process: used by msoffcrypto-tool, and AES-GCM for keys kept in the data folder when there is no system password store (`backend/app/services/secrets.py`) |
+| Chaquopy 17.2.0, AndroidX (AppCompat, Activity, Core, WebKit), Kotlin standard library 2.2.21 | MIT; Apache-2.0; Apache-2.0 | Android app only (`android/`): Chaquopy embeds CPython 3.13 (PSF-2.0, with OpenSSL 3, SQLite, bzip2 and xz) to run the engine; the APK's own notices are written by `setup/notices_android.py` |
+| wsproto 1.2.0, numpy 1.26.2, pandas 2.1.3 (Chaquopy's Android builds) | MIT; BSD-3-Clause; BSD-3-Clause | Android app only, from `backend/requirements_android.txt` |
 | olefile | BSD-2-Clause | engine process: used by msoffcrypto-tool |
 | regex 1.13.1 | MIT or Apache-2.0 | engine: REGEXMATCH, REGEXEXTRACT, REGEXREPLACE, REGEXTEST (`engine/crates/formcel-core/src/fx_regex.rs`); with regex-automata 0.4.18, regex-syntax 0.8.11, aho-corasick 1.1.5 and memchr 2.8.3 |
 | fancy-regex 0.14.0 | MIT | engine: lookaround and backreferences in the regular expression functions; with bit-set 0.8.0 and bit-vec 0.8.0 (MIT or Apache-2.0) |

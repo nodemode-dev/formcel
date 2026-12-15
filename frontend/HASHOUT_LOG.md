@@ -1204,3 +1204,29 @@ FormCel offers 26 themes: its own two in Theme (Light and High contrast, the acc
 - logged: v0.50.0 · 2026-12-11
 
 The page the shell shows when the engine does not start carries its own token values. Its button was white text on the old orange, 2.8 to 1, below the readable mark; it now takes the new default accent `#3ecf8e` with `--accent-contrast` black, as the window does for a new install. The page reads no saved choice, so it has the default.
+
+## v0.51.0 entries
+
+### ui/providers.ts, ui/settings-engine.ts, automation/tabAssistant.ts · Provider settings (C2)
+- kind: feat
+- logged: v0.51.0 · 2026-12-15
+
+One editor serves Options, Assistant and Services and the Assistant pane's Provider settings: a Provider select (every preset, own entries, and Add your own provider), the address (editable for Ollama, LM Studio and own entries), the API style (own entries), the model with a list filled from `POST /api/settings/providers/models`, and the key (never shown, only its last four characters). Use this provider saves and makes it active. Select options and the model list are updated in place (`syncOptions`), never rebuilt.
+
+### dock-adapter.ts, ui/dock-api.ts, ui/dock-mount.ts, ui/dock-assistant.ts · the dock (C3)
+- kind: feat
+- logged: v0.51.0 · 2026-12-15
+
+OpenCode and Ollama are builtin kinds the shared dock module already handles as extra programs, with their label taken from the engine's status (`title` becomes `label`); Grok's label comes from the adapter's `strings.grok`. The dock module itself is unchanged and still matches its MANIFEST.json. An own tab, Assistant, says which provider is in use and opens the Assistant or Provider settings; it is the C3 `providers` entry and shows on every platform. The shared module 2.3.1 has no "Not found" heading in its More agents menu; missing programs are listed there with their install line and button.
+
+### ui/titlebar.ts, ui/desktop.ts, ui/native-menu.ts, ui/menudefs.ts, index.html · titlebar and menus (C4)
+- kind: feat
+- logged: v0.51.0 · 2026-12-15
+
+The shell injects `__FORMCEL_TITLEBAR`. In `own` (Linux and Windows by default) the caption buttons and eight resize edges show, the empty titlebar drags and double-click maximises. In `desktop` (Linux setting, `view.desktop-title-bar`, listed under View only on Linux) the desktop's titlebar is used and FormCel's row with the menus sits under it. On macOS the menus are always the global menu bar: `has-native-menus` is set before first paint, so the in-window bar never shows even if the native menu fails to build; the old Menus in Window option and its localStorage key are gone, as is the opt-in Custom title bar.
+
+### ui/android.ts, ui/termux.ts, styles/android.css · the window on Android (C4, C5)
+- kind: feat
+- logged: v0.51.0 · 2026-12-15
+
+`__FORM_PLATFORM__` sets `data-platform`, `data-form` and `data-keys` before first paint (index.html) and again on `form-platform`. The menu row stays on every form factor and scrolls sideways (orchestrator clarification); tablets and phones get larger rows and targets; phones hide the document title, search, share, account and status bar extras. Shared files arrive by name, are fetched from the inbox route and opened through the same drop path as a dragged file. A click on an `a[download]` that reaches the document is turned into the save sheet: the bytes go to the outbox route and `FormcelAndroid.save` copies them to the chosen place. The VBA module export clicks a detached link and is not caught there.
