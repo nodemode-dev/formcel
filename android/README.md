@@ -21,7 +21,7 @@ The engine's data lives in the app's private storage (`files/FormCel`), with the
 - Open a spreadsheet from Files, Drive, a mail attachment or any app: FormCel is offered for `.xlsx`, `.xlsm`, `.xls`, `.ods`, `.csv` and `.tsv`, and Share to FormCel works too. The file is copied into `files/FormCel/Inbox` and opened as a workbook.
 - Save As, Export and every download go through Android's own save sheet, so a file can go to the device, an SD card or any cloud provider the device has.
 - The window knows its form factor: before its first script runs, the app sets `window.__FORM_PLATFORM__ = {os: "android", form, keyboard}`, where form is `desktop` (at least 1024 dp wide with a mouse or touchpad), `tablet` (at least 600 dp) or `phone`, and fires `form-platform` when that changes. The menu row shows on every form factor, touch-sized on tablets and phones and scrolling sideways when it does not fit.
-- The agent dock has two tabs: Assistant (the model provider FormCel's assistant uses) and Termux agents.
+- The agent dock has three tabs: Assistant (the model provider FormCel's assistant uses), Ollama (a server reached by its address, checked from the tab) and Termux agents.
 - Other Form apps signed with the same key find the engine through `EngineProvider` (authority `ai.nodemode.formcel.engine`).
 
 ## Agents through Termux
