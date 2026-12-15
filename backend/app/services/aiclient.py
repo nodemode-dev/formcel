@@ -7,7 +7,7 @@ import urllib.request
 from pathlib import Path
 
 from .. import config
-from . import secrets
+from . import keys
 
 MAX_TURNS = 6
 
@@ -71,23 +71,18 @@ def _file_secret(group: str | None, field: str):
 
 
 def api_token() -> str:
-    read, write, clear = _file_secret(None, "api_token")
-    return secrets.get("api", read, clear, write) or ""
+    return keys.get(keys.API)
 
 
 def api_token_state() -> tuple[bool, str]:
     try:
         return bool(api_token()), ""
-    except secrets.Unreadable as e:
+    except keys.SecretsError as e:
         return True, str(e)
 
 
 def set_api_token(value: str) -> None:
-    read, write, clear = _file_secret(None, "api_token")
-    if value:
-        secrets.put("api", value, write, clear)
-    else:
-        secrets.delete("api", clear)
+    keys.put(keys.API, value)
 
 
 def endpoint() -> dict:

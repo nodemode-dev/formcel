@@ -131,10 +131,10 @@ class _Memory:
 
 
 def test_a_hand_edit_of_agent_access_is_caught(client, monkeypatch):
-    from app.services import secrets as store
+    from app import form_secrets as store
 
     memory = _Memory()
-    monkeypatch.setattr(store, "_store", lambda: memory)
+    monkeypatch.setattr(store, "_keychain", lambda: memory)
     seal.reset()
     try:
         client.put("/api/agents/allowed", json={"allowed": True})
@@ -151,9 +151,9 @@ def test_a_hand_edit_of_agent_access_is_caught(client, monkeypatch):
 
 
 def test_no_keychain_leaves_the_engine_working(client, monkeypatch):
-    from app.services import secrets as store
+    from app import form_secrets as store
 
-    monkeypatch.setattr(store, "_store", lambda: None)
+    monkeypatch.setattr(store, "_keychain", lambda: None)
     seal.reset()
     try:
         assert client.get("/api/agents/allowed").json()["seal"] == "unavailable"

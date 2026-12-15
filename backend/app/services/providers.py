@@ -7,11 +7,10 @@ import urllib.request
 from dataclasses import dataclass
 
 from .. import version
-from . import aiclient, secrets
+from . import aiclient, keys
 
 PLAIN_ID = re.compile(r"^[A-Za-z0-9-]{1,48}$")
 LOOPBACK = re.compile(r"^http://(127\.0\.0\.1|localhost|\[::1\])(:|/|$)")
-KEY_GROUP = "provider_keys"
 OPENCODE_OPENAI = "https://opencode.ai/inference/openai/v1"
 OPENCODE_MESSAGES = "https://opencode.ai/inference/anthropic/v1/messages"
 OPENCODE_MODELS = "https://opencode.ai/inference/v1/models"
@@ -91,26 +90,17 @@ def normalised(raw: object) -> dict:
     return {"active": active if any(p["id"] == active for p in out) else PRESETS[0].id, "list": out}
 
 
-def _key_file(pid: str):
-    return aiclient._file_secret(KEY_GROUP, key_ref(pid))
-
-
 def key(pid: str) -> str:
-    read, write, clear = _key_file(pid)
-    return secrets.get(key_ref(pid), read, clear, write) or ""
+    return keys.get(key_ref(pid))
 
 
 def set_key(pid: str, value: str) -> None:
-    read, write, clear = _key_file(pid)
     value = value.strip()
-    if not value:
-        secrets.delete(key_ref(pid), clear)
-        return
     if any(c.isspace() for c in value) or len(value) > 4096:
         raise ProviderError("That does not look like a key.")
     try:
-        secrets.put(key_ref(pid), value, write, clear)
-    except secrets.Unreadable as e:
+        keys.put(key_ref(pid), value)
+    except keys.SecretsError as e:
         raise ProviderError(str(e)) from None
 
 
@@ -138,18 +128,17 @@ def load() -> dict:
         if "providers" in s:
             return normalised(s.get("providers"))
         moved = _migrated(s)
-        old_read, _, old_clear = aiclient._file_secret("ai", "key")
         try:
-            old_key = secrets.get("ai", old_read, old_clear) or ""
-        except secrets.Unreadable:
-            old_key = ""
+            old_key = keys.get(keys.OLD_AI)
+        except keys.SecretsError:
+            return normalised(moved)
         data = normalised(moved)
         s["providers"] = data
         s.pop("ai", None)
         aiclient.save_settings(s)
     if moved and old_key:
         set_key("custom-1", old_key)
-    secrets.delete("ai", lambda: None)
+    keys.put(keys.OLD_AI, "")
     return data
 
 
@@ -189,11 +178,11 @@ def public() -> dict:
     for p in data["list"]:
         try:
             k, said = key(p["id"]), ""
-        except secrets.Unreadable as e:
+        except keys.SecretsError as e:
             k, said = "", str(e)
         rows.append({**p, "key_set": bool(k), "last4": k[-4:] if len(k) >= 8 else None, "local": _local(p), "key_error": said})
     active = find(data) or {}
-    return {"active": data["active"], "list": rows, "configured": bool(active.get("base_url") and active.get("model")), "store": secrets.where(),
+    return {"active": data["active"], "list": rows, "configured": bool(active.get("base_url") and active.get("model")), "store": keys.where(),
             "presets": [p.id for p in PRESETS]}
 
 
@@ -231,7 +220,7 @@ def headers(p: dict, path: str) -> dict:
         raise ProviderError(f"{p['name']} has no usable address. Set it in the assistant's provider settings.")
     try:
         k = key(p["id"])
-    except secrets.Unreadable as e:
+    except keys.SecretsError as e:
         raise ProviderError(f"{p['name']}: {e}") from None
     if k and not base.startswith("https://") and not LOOPBACK.match(base):
         raise ProviderError(f"FormCel sends {p['name']}'s key only over https or to this computer; change the address to https://.")

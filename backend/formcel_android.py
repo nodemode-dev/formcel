@@ -15,7 +15,7 @@ def _free_port() -> int:
         return probe.getsockname()[1]
 
 
-def _environment(home: str, dist: str, notices: str, port: int, secrets_key: str) -> Path:
+def _environment(home: str, dist: str, notices: str, port: int) -> Path:
     data = Path(home) / "FormCel"
     os.environ["HOME"] = home
     os.environ["FORMCEL_DATA_DIR"] = str(data)
@@ -23,9 +23,6 @@ def _environment(home: str, dist: str, notices: str, port: int, secrets_key: str
     os.environ["FORMCEL_HOST"] = "127.0.0.1"
     os.environ["FORMCEL_PLATFORM"] = "android"
     os.environ["FORMCEL_WINDOW_KEY_STDOUT"] = "1"
-    if len(secrets_key) != 64:
-        raise RuntimeError("the app gave the engine no secrets key from the Android Keystore, so saved keys cannot be kept")
-    os.environ["FORMCEL_SECRETS_KEY"] = secrets_key
     if dist and os.path.isfile(os.path.join(dist, "index.html")):
         os.environ["FORMCEL_WINDOW_DIR"] = dist
     if notices and os.path.isfile(notices):
@@ -33,21 +30,28 @@ def _environment(home: str, dist: str, notices: str, port: int, secrets_key: str
     return data
 
 
-def start(home: str, secrets_key: str = "") -> str:
+def start(home: str, secret_key=None) -> str:
+    """secret_key: the data key FormSecretKey.load unwrapped with the Android Keystore. It stays in
+    this process; it is never put in os.environ or handed to another program."""
     if _HELD.get("address"):
         return _HELD["address"]
+    if secret_key is None:
+        raise RuntimeError("the app gave the engine no data key from the Android Keystore, so saved keys cannot be opened")
     here = Path(__file__).resolve().parent
     port = _free_port()
-    data = _environment(home, str(here / "formcel_dist"), str(here / "THIRD-PARTY-NOTICES.txt"), port, secrets_key)
+    data = _environment(home, str(here / "formcel_dist"), str(here / "THIRD-PARTY-NOTICES.txt"), port)
 
     import uvicorn
 
     from app import config, runtime
+    from app.services import keys
 
     try:
         runtime.start_logging(config.DATA_DIR)
     except OSError:
         pass
+    config.ensure_data_dir()
+    keys.start(android_key=bytes(secret_key))
     log = logging.getLogger("formcel")
     from app import window_key
     from app.main import app

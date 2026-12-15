@@ -10,6 +10,10 @@ import java.util.concurrent.Executors
 class Engine(private val context: Context) {
     data class Address(val origin: String, val key: String)
 
+    companion object {
+        const val SECRET_ALIAS = "formcel-secrets"
+    }
+
     private val worker = Executors.newSingleThreadExecutor { task -> Thread(task, "formcel-python").apply { isDaemon = true } }
     private val main = Handler(Looper.getMainLooper())
     private val waiting = mutableListOf<(Result<Address>) -> Unit>()
@@ -23,9 +27,14 @@ class Engine(private val context: Context) {
         starting = true
         worker.execute {
             val result = runCatching {
-                if (!Python.isStarted()) Python.start(AndroidPlatform(context))
-                val said = Python.getInstance().getModule("formcel_android")
-                    .callAttr("start", Files.home(context).absolutePath, SecretKey.hex(context)).toString()
+                val key = FormSecretKey.load(context, SECRET_ALIAS)
+                val said = try {
+                    if (!Python.isStarted()) Python.start(AndroidPlatform(context))
+                    Python.getInstance().getModule("formcel_android")
+                        .callAttr("start", Files.home(context).absolutePath, key).toString()
+                } finally {
+                    key.fill(0)
+                }
                 val parts = said.split("\n", limit = 2)
                 require(parts.size == 2 && parts[0].startsWith("http://127.0.0.1:")) { "the engine gave no address" }
                 Address(parts[0], parts[1])

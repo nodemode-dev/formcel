@@ -18,9 +18,9 @@ def _load(create: bool) -> bytes | None:
         return _CACHE["key"]
     _CACHE["tried"] = True
     try:
-        from . import secrets as store
+        from .. import form_secrets
 
-        kr = store._store()
+        kr = form_secrets._keychain()
         if kr is None:
             raise LookupError("no keychain")
         stored = kr.get_password(SERVICE, ACCOUNT)

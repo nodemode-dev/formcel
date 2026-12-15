@@ -41,7 +41,7 @@ This table is the human list. The full licence texts (copyright lines, condition
 | Libraries inside the Pillow wheel | libjpeg, libpng, libtiff, libwebp, libavif, OpenJPEG, Little CMS, HarfBuzz, Brotli, zstd, xz, libxcb: permissive (see the wheel's LICENSE); FreeType 2.14.3 used under the FreeType License | engine process. Portions of this software are copyright (c) 2026 The FreeType Project (www.freetype.org). All rights reserved. |
 | chardet | 0BSD (7.7.0) | development install only: a dependency of a dependency; the desktop freeze excludes it (`--exclude-module chardet`) |
 | msoffcrypto-tool 5.4.2 | MIT | engine process: password-protected files (`backend/app/services/crypto.py`) |
-| cryptography | Apache-2.0 or BSD-3-Clause | engine process: used by msoffcrypto-tool, and AES-GCM for keys kept in the data folder when there is no system password store (`backend/app/services/secrets.py`) |
+| cryptography 50.0.2 | Apache-2.0 or BSD-3-Clause | engine process: required; used by msoffcrypto-tool, and AES-GCM for keys kept in the data folder when there is no system password store and on Android (`backend/app/form_secrets.py`) |
 | Chaquopy 17.2.0, AndroidX (AppCompat, Activity, Core, WebKit), Kotlin standard library 2.2.21 | MIT; Apache-2.0; Apache-2.0 | Android app only (`android/`): Chaquopy embeds CPython 3.13 (PSF-2.0, with OpenSSL 3, SQLite, bzip2 and xz) to run the engine; the APK's own notices are written by `setup/notices_android.py` |
 | wsproto 1.2.0, numpy 1.26.2, pandas 2.1.3 (Chaquopy's Android builds) | MIT; BSD-3-Clause; BSD-3-Clause | Android app only, from `backend/requirements_android.txt` |
 | olefile | BSD-2-Clause | engine process: used by msoffcrypto-tool |
@@ -59,7 +59,7 @@ This table is the human list. The full licence texts (copyright lines, condition
 | ECMA-376 preset table styles (presetTableStyles, taken from Apache POI's copy) | Apache-2.0 for POI's file; the style definitions are from the published ECMA-376 standard | `frontend/src/grid/tablestyledata.ts`: Excel's built-in table style colours |
 | Natural Earth 1:50m and 1:10m admin 1 states and provinces | public domain | `frontend/src/charts/regions.ts` and `regions_more.ts`: regions for the map chart, from naturalearthdata.com |
 | pypdfium2 5.14.0 (with PDFium) | Apache-2.0 or BSD-3-Clause (PDFium BSD-3-Clause) | engine process: page images for the File view's print preview (`backend/app/routers/printpreview.py`) |
-| keyring 25.6.0 | MIT | engine process: keys and tokens in the system password store when one is available (`backend/app/services/secrets` via settings) |
+| keyring 25.6.0 | MIT | engine process: keys and tokens in the system password store when one is available (`backend/app/form_secrets.py`) |
 | @tauri-apps/api 2 | MIT or Apache-2.0 | window, desktop only: native menus, loaded on demand |
 | objc2, objc2-app-kit, objc2-foundation | MIT | desktop shell on macOS only: traffic lights, title and text editing commands |
 | Fontsource packages 5.3.0 of 23 families (Archivo, Bebas Neue, Caveat, Cormorant Garamond, DM Sans, DM Serif Display, Figtree, Fraunces, IBM Plex Sans, Inter, JetBrains Mono, Libre Baskerville, Manrope, Montserrat, Nunito, Oswald, Outfit, Plus Jakarta Sans, Poppins, Sora, Space Grotesk, Syne, Work Sans) | SIL Open Font License 1.1 (the fonts); MIT (the packaging) | window: bundled fonts (`frontend/src/grid/fonts.ts`); PDF export converts them for embedding |

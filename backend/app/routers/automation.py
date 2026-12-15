@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 
-from ..services import aiclient, extbooks, extpkg, hostcalls, offline_ai, pquery, providers, ranges, trust, webdata
+from ..services import aiclient, extbooks, extpkg, hostcalls, keys, offline_ai, pquery, providers, ranges, trust, webdata
 from ..services.store import store
 from . import automation_x, queries, restapi, settings_app, settings_x
 from . import vba as vba_router
@@ -185,7 +185,7 @@ def put_api(body: TokenIn) -> dict:
     token = secrets.token_urlsafe(24) if body.generate else (body.token or "").strip()
     try:
         aiclient.set_api_token(token)
-    except aiclient.secrets.Unreadable as e:
+    except keys.SecretsError as e:
         raise HTTPException(422, str(e))
     return {"enabled": bool(token), "token": token if body.generate else ""}
 
@@ -201,7 +201,7 @@ bearer = HTTPBearer(auto_error=False, description="The token made under More, RE
 def guard(cred: HTTPAuthorizationCredentials | None = Depends(bearer)) -> None:
     try:
         token = aiclient.api_token()
-    except aiclient.secrets.Unreadable as e:
+    except keys.SecretsError as e:
         raise HTTPException(401, f"{e} (Options, Assistant and Services, REST API token).")
     if token and not secrets.compare_digest((cred.credentials if cred else "").encode(), token.encode()):
         raise HTTPException(401, "Send the API token as Authorization: Bearer TOKEN.", headers={"WWW-Authenticate": "Bearer"})
