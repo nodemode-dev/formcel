@@ -23,8 +23,9 @@ def _environment(home: str, dist: str, notices: str, port: int, secrets_key: str
     os.environ["FORMCEL_HOST"] = "127.0.0.1"
     os.environ["FORMCEL_PLATFORM"] = "android"
     os.environ["FORMCEL_WINDOW_KEY_STDOUT"] = "1"
-    if len(secrets_key) == 64:
-        os.environ["FORMCEL_SECRETS_KEY"] = secrets_key
+    if len(secrets_key) != 64:
+        raise RuntimeError("the app gave the engine no secrets key from the Android Keystore, so saved keys cannot be kept")
+    os.environ["FORMCEL_SECRETS_KEY"] = secrets_key
     if dist and os.path.isfile(os.path.join(dist, "index.html")):
         os.environ["FORMCEL_WINDOW_DIR"] = dist
     if notices and os.path.isfile(notices):

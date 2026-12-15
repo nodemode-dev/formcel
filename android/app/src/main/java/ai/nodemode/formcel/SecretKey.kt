@@ -31,7 +31,9 @@ object SecretKey {
         return make.generateKey()
     }
 
-    fun hex(context: Context): String = runCatching {
+    class Unavailable(message: String, cause: Throwable?) : Exception(message, cause)
+
+    fun hex(context: Context): String = try {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val key = keystoreKey()
         val held = prefs.getString(WRAPPED, null)?.let { Base64.decode(it, Base64.NO_WRAP) }
@@ -48,5 +50,7 @@ object SecretKey {
             fresh
         }
         data.joinToString("") { "%02x".format(it) }
-    }.getOrDefault("")
+    } catch (failure: Exception) {
+        throw Unavailable("the Android Keystore could not give FormCel its secrets key (${failure.javaClass.simpleName}), so saved keys cannot be opened", failure)
+    }
 }

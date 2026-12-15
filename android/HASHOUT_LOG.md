@@ -24,7 +24,7 @@ A content URI from VIEW or SEND is copied into `files/FormCel/Inbox` under a saf
 
 ## 3. The secrets key (SecretKey.hex)
 
-Android has no keyring backend for Python, and the contract (C5 clarification) rules out a key kept only in memory. A random 32-byte data key is made once, wrapped with an AES-GCM key that never leaves the Android Keystore, and kept wrapped in the app's private preferences. Each start unwraps it and passes it as hex to the engine (`FORMCEL_SECRETS_KEY`), which seals provider keys and the REST token with it (`backend/app/services/secrets.py`). If the Keystore fails, an empty string is passed and the engine falls back to its own key file in private storage.
+Android has no keyring backend for Python, and the contract (C5 clarification) rules out a key kept only in memory. A random 32-byte data key is made once, wrapped with an AES-GCM key that never leaves the Android Keystore, and kept wrapped in the app's private preferences. Each start unwraps it and passes it as hex to the engine (`FORMCEL_SECRETS_KEY`), which seals provider keys and the REST token with it (`backend/app/services/secrets.py`). If the Keystore fails, `SecretKey.Unavailable` stops the engine start and the app shows that sentence; the engine itself also refuses to start without a 64-character key, and on Android it never writes a key file of its own.
 
 ## 4. Form factor (MainActivity.formFactor, platformScript)
 
