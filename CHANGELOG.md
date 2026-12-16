@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.52.0 · 2026-12-15
+
+FormCel can be your default spreadsheet app, and it remembers your settings.
+
+Added
+
+- FormCel opens a workbook you double-click. The installers register .fcel as FormCel's own file type and offer FormCel for .xlsx, .xlsm, .xls, .ods, .csv and .tsv files, so you can choose it in Open with or set it as the default app in Windows Settings, the Finder's Get Info or your Linux desktop. A file opened this way opens just like one dropped on the window. The AppImage's own menu entry lists the same file types.
+
+Fixed
+
+- The desktop app forgot your settings at every start: the theme went back to the default, and so did the ribbon, the quick access toolbar, the status bar and the other choices FormCel remembers. They are now kept in FormCel's settings folder and are back before the window first draws (issue #21).
+
 ## 0.51.0 · 2026-12-15
 
 FormCel for Android, your choice of model provider for the assistant, OpenCode and Ollama in the dock, and FormCel's own titlebar on Linux and Windows.
