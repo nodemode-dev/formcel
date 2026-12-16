@@ -42,3 +42,9 @@ As FormPDF, plus `keyboard` (a hardware keyboard is attached and not hidden), wh
 kind: fix
 
 The first suite release built every Android app at once, and Maven Central answered the shared download of Chaquopy's arm64-v8a runtime with 429 Too Many Requests in several apps' builds. `target()` now tries Maven Central and then Google's mirror of it, which serves the same file, and accepts the zip only when its SHA-256 matches the pin for CHAQUOPY_PYTHON 3.13.16-0, so a second source cannot bring in a different runtime.
+
+## 7. The Android engine pin moves with the release · _v0.52.1, logged 2026-12-16 (backend/requirements_android.txt formcel-engine; backend/tests/conftest.py VERSION_SITES; CLAUDE.md)
+
+kind: fix
+
+`setup/android_wheels.py` builds `formcel-engine` from `engine/crates/formcel-py` at the workspace version and pip then installs the pinned version from that folder. The 0.52.0 release moved the workspace but not the pin, which still read 0.51.0, so pip found no match and the APK was not built. The pin is now one of the version sites, so `test_f4_versions.py` fails when a release leaves it behind.

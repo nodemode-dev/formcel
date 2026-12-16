@@ -1,4 +1,4 @@
-formcel-engine==0.51.0
+formcel-engine==0.52.0
 fastapi==0.141.1
 pydantic==2.14.4
 pydantic-core==2.50.5
