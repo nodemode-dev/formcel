@@ -25,6 +25,9 @@
     "allow-ui-scale-set",
     "allow-titlebar-get",
     "allow-titlebar-set",
+    "allow-window-store-set",
+    "allow-opened-take",
+    "allow-opened-read",
     "core:webview:allow-set-webview-zoom"
   ]
 }

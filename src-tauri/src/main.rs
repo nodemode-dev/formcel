@@ -14,6 +14,7 @@ use engine_start::{Failure, Heard, Tail};
 #[cfg(target_os = "linux")]
 mod desktop_entry;
 mod engine_start;
+mod open_files;
 mod packaged;
 mod reveal;
 mod system_fonts;
@@ -25,6 +26,7 @@ mod traffic_lights;
 mod ui_scale;
 #[cfg(windows)]
 mod win_job;
+mod window_store;
 
 const FALLBACK_SIZE: (f64, f64) = (1440.0, 900.0);
 const MIN_SIZE: (f64, f64) = (800.0, 520.0);
@@ -38,6 +40,7 @@ const DESKTOP: desktop_entry::Spec = desktop_entry::Spec {
     name: "FormCel",
     comment: "Spreadsheets on your own machine, with Excel files in and out.",
     categories: "Office;Spreadsheet;",
+    mime_types: "application/vnd.nodemode.formcel;application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;application/vnd.ms-excel.sheet.macroEnabled.12;application/vnd.ms-excel;application/vnd.oasis.opendocument.spreadsheet;text/csv;text/tab-separated-values;",
 };
 
 #[cfg(target_os = "linux")]
@@ -219,7 +222,9 @@ fn open_main(app: &tauri::AppHandle, port: u16, key: Option<String>) -> bool {
         })
         .unwrap_or(FALLBACK_SIZE);
     let url = format!("http://127.0.0.1:{port}/");
+    let kept = window_store::script(app, &format!("http://127.0.0.1:{port}"));
     let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url.parse().unwrap()))
+        .initialization_script(kept)
         .title("FormCel")
         .visible(reveal::BUILD_VISIBLE)
         .background_color(reveal::BACKGROUND)
@@ -272,8 +277,9 @@ fn main() {
                 traffic_lights::place(window);
             }
         })
-        .invoke_handler(tauri::generate_handler![traffic_lights::set_window_title, reveal::app_ready, text_edit::text_edit, system_fonts::system_fonts, failure_close, desktop_entry_status, desktop_entry_set, ui_scale::ui_scale_get, ui_scale::ui_scale_set, titlebar::titlebar_get, titlebar::titlebar_set])
+        .invoke_handler(tauri::generate_handler![traffic_lights::set_window_title, reveal::app_ready, text_edit::text_edit, system_fonts::system_fonts, failure_close, desktop_entry_status, desktop_entry_set, ui_scale::ui_scale_get, ui_scale::ui_scale_set, titlebar::titlebar_get, titlebar::titlebar_set, window_store::window_store_set, open_files::opened_take, open_files::opened_read])
         .manage(Engine(Mutex::new(None)))
+        .manage(open_files::from_args())
         .setup(|app| {
             let handle = app.handle().clone();
             #[cfg(target_os = "linux")]
@@ -305,6 +311,10 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("FormCel could not start");
     app.run(|handle, event| {
+        #[cfg(any(target_os = "macos", target_os = "ios"))]
+        if let RunEvent::Opened { urls } = &event {
+            open_files::hand(handle, urls.iter().filter_map(|u| u.to_file_path().ok()).collect());
+        }
         if let RunEvent::Exit = event {
             kill_engine(handle);
         }

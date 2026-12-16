@@ -13,6 +13,7 @@ pub struct Spec {
     pub name: &'static str,
     pub comment: &'static str,
     pub categories: &'static str,
+    pub mime_types: &'static str,
 }
 
 #[derive(Clone, Copy, Serialize, PartialEq, Eq)]
@@ -65,8 +66,8 @@ fn quoted(path: &Path) -> String {
 
 fn contents(spec: &Spec, image: &Path, wm_class: &str) -> String {
     format!(
-        "[Desktop Entry]\nType=Application\nName={}\nComment={}\nExec={} %U\nTryExec={}\nIcon={}\nCategories={}\nStartupWMClass={}\nTerminal=false\nX-FormAI-AppImage={}\n",
-        spec.name, spec.comment, quoted(image), image.to_string_lossy(), spec.id, spec.categories, wm_class, image.to_string_lossy()
+        "[Desktop Entry]\nType=Application\nName={}\nComment={}\nExec={} %U\nTryExec={}\nIcon={}\nCategories={}\nMimeType={}\nStartupWMClass={}\nTerminal=false\nX-FormAI-AppImage={}\n",
+        spec.name, spec.comment, quoted(image), image.to_string_lossy(), spec.id, spec.categories, spec.mime_types, wm_class, image.to_string_lossy()
     )
 }
 
