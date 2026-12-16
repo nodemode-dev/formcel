@@ -36,3 +36,9 @@ As FormPDF, plus `keyboard` (a hardware keyboard is attached and not hidden), wh
 ## 5. Termux and the engine provider
 
 `Termux.kt` and `EngineProvider.kt` are the family's files from `/home/claude/sprint/shared`, unchanged but for the package line, as `CHANGES.md` says: no permission element, `EngineProvider.clear()` when the engine stops or fails, `Termux.probe` answering on the main thread.
+
+## 6. The Chaquopy runtime has a second source and a pinned hash · _v0.52.1, logged 2026-12-16 (setup/android_wheels.py TARGET_URLS, TARGET_SHA256, target)
+
+kind: fix
+
+The first suite release built every Android app at once, and Maven Central answered the shared download of Chaquopy's arm64-v8a runtime with 429 Too Many Requests in several apps' builds. `target()` now tries Maven Central and then Google's mirror of it, which serves the same file, and accepts the zip only when its SHA-256 matches the pin for CHAQUOPY_PYTHON 3.13.16-0, so a second source cannot bring in a different runtime.
