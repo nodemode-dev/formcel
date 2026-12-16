@@ -527,7 +527,7 @@ export class SettingsDialog extends Dialog {
 
   private services(): HTMLElement[] {
     return [
-      this.grp('Model endpoint for the assistant', this.panel(assistantPanel())),
+      this.grp('Model provider for the assistant', this.panel(assistantPanel())),
       this.grp('REST API token', this.panel(tokenPanel())),
       this.grp('Sharing on the local network', this.panel(lanPanel())),
       this.grp('Scheduled refresh', this.panel(schedulerPanel())),

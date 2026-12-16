@@ -1,3 +1,4 @@
+import { isDesktop, isLinux } from './desktop';
 import type { MenuDef } from './menubar';
 
 export function excelMenus(): MenuDef[] {
@@ -111,7 +112,7 @@ export function excelMenus(): MenuDef[] {
         { cmd: 'view.access', label: 'Accessibility and Language' },
         '-',
         { cmd: 'view.home-at-launch', label: 'Show Home at Launch' },
-        { cmd: 'view.menus-in-window', label: 'Menus in Window' },
+        ...(isDesktop() && isLinux() ? [{ cmd: 'view.desktop-title-bar', label: "Use the Desktop's Titlebar" }] : []),
         { cmd: 'ribbon.customize', label: 'Customize Ribbon...' },
         { cmd: 'qat.customize', label: 'Customize Quick Access Toolbar...' },
       ],
@@ -367,9 +368,11 @@ export function excelMenus(): MenuDef[] {
           items: [
             { cmd: 'terminal-install-claude', label: 'Install Claude Code' },
             { cmd: 'terminal-install-codex', label: 'Install Codex' },
+            { cmd: 'terminal-install-opencode', label: 'Install OpenCode' },
+            { cmd: 'terminal-install-grok', label: 'Install Grok Build' },
             { cmd: 'terminal-install-cursor', label: 'Install Cursor' },
             { cmd: 'terminal-install-antigravity', label: 'Install Antigravity' },
-            { cmd: 'terminal-install-grok', label: 'Install Grok' },
+            { cmd: 'terminal-install-ollama', label: 'Install Ollama' },
           ],
         },
         '-',

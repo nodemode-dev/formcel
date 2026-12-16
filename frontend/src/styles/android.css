@@ -1,0 +1,35 @@
+:root[data-platform="android"] .fc-tb-claude,
+:root[data-platform="android"] .fc-tb-chat,
+:root[data-platform="android"] .fc-tb-terminal { display: none; }
+
+:root[data-platform="android"] .fc-menubar {
+  flex: 1 1 auto;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+:root[data-platform="android"] .fc-menubar::-webkit-scrollbar { display: none; }
+:root[data-platform="android"] .fc-mb-btn { flex: none; }
+
+:root[data-form="tablet"], :root[data-form="phone"] {
+  --bar-h: 52px;
+  --icon-box: 36px;
+  --icon-size: 18px;
+}
+:root[data-form="tablet"] .fc-mb-btn, :root[data-form="phone"] .fc-mb-btn { height: 40px; padding: 0 var(--space-3); }
+:root[data-form="tablet"] .fc-mb-item, :root[data-form="phone"] .fc-mb-item { min-height: 40px; }
+:root[data-form="tablet"] .fc-btn, :root[data-form="phone"] .fc-btn { min-height: 36px; }
+
+:root[data-form="phone"] .fc-titlebar { grid-template-columns: minmax(0, 1fr) auto; }
+:root[data-form="phone"] .fc-tb-doc,
+:root[data-form="phone"] .fc-tb-search,
+:root[data-form="phone"] .fc-tb-share,
+:root[data-form="phone"] .fc-tb-account,
+:root[data-form="phone"] .fc-status,
+:root[data-form="phone"] .fc-brand > span { display: none; }
+:root[data-form="phone"] .fc-st-stats,
+:root[data-form="phone"] .fc-st-views,
+:root[data-form="phone"] .fc-st-a11y { display: none; }
+
+.fc-termux-steps { margin: 0; padding-left: var(--space-5); color: var(--text-secondary); font-size: var(--text-sm); }

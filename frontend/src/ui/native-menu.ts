@@ -1,18 +1,7 @@
 import { getCommand, runCommand } from './commands';
-import { isSub, menusInWindow, resolve, type MenuDef, type MenuSpec } from './menubar';
+import { isSub, resolve, type MenuDef, type MenuSpec } from './menubar';
 
-const FORCE_KEY = 'formcel.forceNativeMenus';
-
-function forced(): boolean {
-  try {
-    return localStorage.getItem(FORCE_KEY) === '1' || /[?&]native-menus\b/.test(location.search);
-  } catch {
-    return false;
-  }
-}
-
-export const wantsNativeMenus = (): boolean =>
-  '__TAURI_INTERNALS__' in window && (/Mac/.test(navigator.platform) || forced()) && !menusInWindow();
+export const wantsNativeMenus = (): boolean => '__TAURI_INTERNALS__' in window && /Mac/.test(navigator.platform);
 
 export function accelerator(combo: string | undefined): string | null {
   if (!combo) return null;

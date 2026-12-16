@@ -7,7 +7,7 @@ import urllib.request
 from pathlib import Path
 
 from .. import config
-from . import secrets
+from . import keys
 
 MAX_TURNS = 6
 
@@ -70,64 +70,34 @@ def _file_secret(group: str | None, field: str):
     return read, write, clear
 
 
-def ai_key() -> str:
-    read, _, clear = _file_secret("ai", "key")
-    return secrets.get("ai", read, clear) or ""
-
-
-def set_ai_key(value: str) -> None:
-    read, write, clear = _file_secret("ai", "key")
-    if value:
-        secrets.put("ai", value, write, clear)
-    else:
-        secrets.delete("ai", clear)
-
-
 def api_token() -> str:
-    read, _, clear = _file_secret(None, "api_token")
-    return secrets.get("api", read, clear) or ""
+    return keys.get(keys.API)
+
+
+def api_token_state() -> tuple[bool, str]:
+    try:
+        return bool(api_token()), ""
+    except keys.SecretsError as e:
+        return True, str(e)
 
 
 def set_api_token(value: str) -> None:
-    read, write, clear = _file_secret(None, "api_token")
-    if value:
-        secrets.put("api", value, write, clear)
-    else:
-        secrets.delete("api", clear)
-
-
-def public() -> dict:
-    ai = load_settings().get("ai") or {}
-    return {"configured": bool(ai.get("url")), "kind": ai.get("kind", "openai"), "url": ai.get("url", ""), "model": ai.get("model", ""), "key_set": bool(ai_key()), "store": secrets.where()}
-
-
-def update(kind: str, url: str, model: str, key: str | None) -> dict:
-    if kind not in ("openai", "anthropic"):
-        raise ValueError("the endpoint is openai or anthropic")
-    if url and not url.lower().startswith(("http://", "https://")):
-        raise ValueError("the endpoint address starts with http:// or https://")
-    with SETTINGS:
-        s = load_settings()
-        old_key = (s.get("ai") or {}).get("key")
-        s["ai"] = {"kind": kind, "url": url.strip(), "model": model.strip()}
-        if old_key:
-            s["ai"]["key"] = old_key
-        if not url.strip():
-            s.pop("ai")
-        save_settings(s)
-    if key is not None:
-        set_ai_key(key.strip())
-    if not url.strip():
-        set_ai_key("")
-    return public()
+    keys.put(keys.API, value)
 
 
 def endpoint() -> dict:
-    ai = dict(load_settings().get("ai") or {})
-    if not ai.get("url"):
-        raise NotConfigured("No AI endpoint is set. Add one in Assistant settings; the key stays in the engine process's data folder, never in the workbook.")
-    ai["key"] = ai_key()
-    return ai
+    from . import providers
+
+    p = providers.active()
+    if not p:
+        raise NotConfigured("No model provider is chosen. Choose one and its model in the assistant's provider settings; the key stays in the system password store or the engine process's data folder, never in the workbook.")
+    wire = providers.wire(p, p["model"])
+    path = {"messages": "/messages", "responses": "/responses"}.get(wire, "/chat/completions")
+    try:
+        headers = providers.headers(p, path)
+    except providers.ProviderError as e:
+        raise ModelError(str(e))
+    return {"kind": wire, "url": providers.url(p, path), "model": p["model"], "headers": headers}
 
 
 def post(url: str, headers: dict, body: dict) -> dict:
@@ -141,39 +111,53 @@ def post(url: str, headers: dict, body: dict) -> dict:
         raise ModelError(f"the model endpoint could not be reached: {e}")
 
 
+def _args(raw) -> dict:
+    if isinstance(raw, dict):
+        return raw
+    try:
+        value = json.loads(str(raw or "{}"))
+    except ValueError:
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
 def turn(ai: dict, system: str, messages: list, tools: list) -> dict:
-    if ai["kind"] == "anthropic":
-        url = ai["url"] if ai["url"].rstrip("/").endswith("/messages") else ai["url"].rstrip("/") + "/v1/messages"
-        body = {"model": ai.get("model") or "claude-sonnet-4-5", "max_tokens": 2048, "system": system, "messages": messages}
+    if ai["kind"] == "messages":
+        body = {"model": ai["model"], "max_tokens": 2048, "system": system, "messages": messages}
         if tools:
             body["tools"] = [{"name": t["name"], "description": t["description"], "input_schema": t["parameters"]} for t in tools]
-        out = post(url, {"x-api-key": ai.get("key", ""), "anthropic-version": "2023-06-01"}, body)
+        out = post(ai["url"], ai["headers"], body)
         text = "".join(b.get("text", "") for b in out.get("content", []) if b.get("type") == "text")
         calls = [{"id": b["id"], "name": b["name"], "args": b.get("input", {})} for b in out.get("content", []) if b.get("type") == "tool_use"]
         return {"text": text, "calls": calls, "raw": {"role": "assistant", "content": out.get("content", [])}}
-    url = ai["url"] if ai["url"].rstrip("/").endswith("/chat/completions") else ai["url"].rstrip("/") + "/chat/completions"
-    body = {"model": ai.get("model") or "default", "messages": [{"role": "system", "content": system}] + messages}
+    if ai["kind"] == "responses":
+        body = {"model": ai["model"], "instructions": system, "input": messages}
+        if tools:
+            body["tools"] = [{"type": "function", **t} for t in tools]
+        out = post(ai["url"], ai["headers"], body)
+        items = [o for o in out.get("output") or [] if isinstance(o, dict)]
+        text = "".join(c.get("text", "") for o in items if o.get("type") == "message" for c in o.get("content") or [] if isinstance(c, dict))
+        calls = [{"id": o["call_id"], "name": o["name"], "args": _args(o.get("arguments"))} for o in items if o.get("type") == "function_call" and o.get("call_id") and o.get("name")]
+        return {"text": text, "calls": calls, "raw": items}
+    body = {"model": ai["model"], "messages": [{"role": "system", "content": system}] + messages}
     if tools:
         body["tools"] = [{"type": "function", "function": t} for t in tools]
-    headers = {"Authorization": f"Bearer {ai['key']}"} if ai.get("key") else {}
-    out = post(url, headers, body)
+    out = post(ai["url"], ai["headers"], body)
     try:
         msg = out["choices"][0]["message"]
     except (KeyError, IndexError, TypeError):
         raise ModelError("the model endpoint answered in a shape FormCel does not read")
-    calls = []
-    for c in msg.get("tool_calls") or []:
-        try:
-            args = json.loads(c["function"].get("arguments") or "{}")
-        except ValueError:
-            args = {}
-        calls.append({"id": c["id"], "name": c["function"]["name"], "args": args})
+    calls = [{"id": c["id"], "name": c["function"]["name"], "args": _args(c["function"].get("arguments"))} for c in msg.get("tool_calls") or []]
     return {"text": msg.get("content") or "", "calls": calls, "raw": msg}
 
 
 def add_results(ai: dict, messages: list, reply: dict, results: list[tuple[str, str]]) -> None:
+    if ai["kind"] == "responses":
+        messages.extend(reply["raw"])
+        messages.extend({"type": "function_call_output", "call_id": i, "output": c} for i, c in results)
+        return
     messages.append(reply["raw"])
-    if ai["kind"] == "anthropic":
+    if ai["kind"] == "messages":
         messages.append({"role": "user", "content": [{"type": "tool_result", "tool_use_id": i, "content": c} for i, c in results]})
     else:
         for i, c in results:

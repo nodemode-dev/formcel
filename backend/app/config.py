@@ -18,12 +18,19 @@ DATA_DIR = Path(os.environ.get("FORMCEL_DATA_DIR", Path.home() / "FormCel")).exp
 WINDOW_DIR = Path(os.environ["FORMCEL_WINDOW_DIR"]).expanduser() if os.environ.get("FORMCEL_WINDOW_DIR") else None
 REPO_DIR = Path(__file__).resolve().parents[2]
 SUBDIRS = ("Workbooks", "Templates", "Media", "Exports", "Trash")
+ANDROID = os.environ.get("FORMCEL_PLATFORM") == "android"
+
+
+def not_on_android(what: str) -> str:
+    return f"{what} is not available in FormCel for Android: Android does not let an app start programs of its own here."
 NOTICES_NAME = "THIRD-PARTY-NOTICES.txt"
 
 
 def notices_path() -> Path:
     import sys
 
+    if os.environ.get("FORMCEL_NOTICES"):
+        return Path(os.environ["FORMCEL_NOTICES"])
     if getattr(sys, "frozen", False):
         return Path(getattr(sys, "_MEIPASS", "")) / NOTICES_NAME
     return REPO_DIR / NOTICES_NAME

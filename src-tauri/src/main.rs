@@ -20,6 +20,7 @@ mod system_fonts;
 #[cfg(target_os = "linux")]
 mod system_wayland;
 mod text_edit;
+mod titlebar;
 mod traffic_lights;
 mod ui_scale;
 #[cfg(windows)]
@@ -225,7 +226,9 @@ fn open_main(app: &tauri::AppHandle, port: u16, key: Option<String>) -> bool {
         .inner_size(width, height)
         .min_inner_size(MIN_SIZE.0, MIN_SIZE.1)
         .center()
-        .disable_drag_drop_handler();
+        .decorations(titlebar::decorated(app))
+        .disable_drag_drop_handler()
+        .initialization_script(format!("window.__FORMCEL_TITLEBAR = {:?};", titlebar::mode(app)));
     let origin = format!("http://127.0.0.1:{port}");
     let builder = match &key {
         Some(value) => builder.initialization_script(format!("if (window.location.origin === {origin:?}) {{ window.__FORMCEL_WINDOW_KEY = {value:?}; }}")),
@@ -269,7 +272,7 @@ fn main() {
                 traffic_lights::place(window);
             }
         })
-        .invoke_handler(tauri::generate_handler![traffic_lights::set_window_title, reveal::app_ready, text_edit::text_edit, system_fonts::system_fonts, failure_close, desktop_entry_status, desktop_entry_set, ui_scale::ui_scale_get, ui_scale::ui_scale_set])
+        .invoke_handler(tauri::generate_handler![traffic_lights::set_window_title, reveal::app_ready, text_edit::text_edit, system_fonts::system_fonts, failure_close, desktop_entry_status, desktop_entry_set, ui_scale::ui_scale_get, ui_scale::ui_scale_set, titlebar::titlebar_get, titlebar::titlebar_set])
         .manage(Engine(Mutex::new(None)))
         .setup(|app| {
             let handle = app.handle().clone();

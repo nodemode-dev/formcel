@@ -11,8 +11,8 @@ from . import agent_key, window_key
 from .window_key import WindowKeyGuard
 import asyncio
 
-from .routers import automation, claude_code, collab, commands, fonts, live, mcp, notices, printpreview, quotes, review, share, spell, terminal, tplthumb, workbooks
-from .services import agents as agent_tabs, claude_code as claude_service, scheduler, terminal as terminal_service
+from .routers import android, automation, claude_code, collab, commands, fonts, live, mcp, notices, printpreview, quotes, review, share, spell, terminal, tplthumb, workbooks
+from .services import agents as agent_tabs, claude_code as claude_service, keys, scheduler, terminal as terminal_service
 from .version import VERSION
 
 mimetypes.add_type("text/javascript", ".js")
@@ -28,6 +28,8 @@ except ImportError:
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     config.ensure_data_dir()
+    if not config.ANDROID:
+        keys.start()
     agent_key.issue(config.DATA_DIR)
     window_key.restore(config.DATA_DIR)
     window_key.announce(os.environ.get("FORMCEL_WINDOW_URL") or f"http://127.0.0.1:{config.PORT}")
@@ -61,6 +63,7 @@ app.include_router(automation.router)
 app.include_router(automation.v1)
 app.include_router(quotes.router)
 app.include_router(notices.router)
+app.include_router(android.router)
 
 
 @app.exception_handler(OverflowError)

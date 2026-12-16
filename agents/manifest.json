@@ -30,6 +30,7 @@
     {
       "name": "formcel-harness",
       "sub_skills": [
+        "android-providers-menus",
         "terminal-operator"
       ]
     }
@@ -45,10 +46,13 @@
       "shell",
       "claude",
       "codex",
+      "opencode",
+      "grok",
       "cursor",
       "antigravity",
-      "grok",
-      "agent"
+      "ollama",
+      "agent",
+      "assistant"
     ]
   },
   "extensions": null

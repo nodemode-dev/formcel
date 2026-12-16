@@ -111,6 +111,18 @@
 .fc-caption-btn:hover { background: var(--border-light); color: var(--text-primary); }
 .fc-caption-close:hover { background: var(--bad); color: #ffffff; }
 
+.fc-edges { display: none; }
+:root.has-caption-buttons:not(.is-maximized) .fc-edges { display: block; }
+.fc-edge { position: fixed; z-index: var(--z-tooltip); }
+.fc-edge[data-edge="North"] { top: 0; left: 8px; right: 8px; height: 4px; cursor: ns-resize; }
+.fc-edge[data-edge="South"] { bottom: 0; left: 8px; right: 8px; height: 4px; cursor: ns-resize; }
+.fc-edge[data-edge="East"] { top: 8px; bottom: 8px; right: 0; width: 4px; cursor: ew-resize; }
+.fc-edge[data-edge="West"] { top: 8px; bottom: 8px; left: 0; width: 4px; cursor: ew-resize; }
+.fc-edge[data-edge="NorthEast"] { top: 0; right: 0; width: 8px; height: 8px; cursor: nesw-resize; }
+.fc-edge[data-edge="NorthWest"] { top: 0; left: 0; width: 8px; height: 8px; cursor: nwse-resize; }
+.fc-edge[data-edge="SouthEast"] { bottom: 0; right: 0; width: 8px; height: 8px; cursor: nwse-resize; }
+.fc-edge[data-edge="SouthWest"] { bottom: 0; left: 0; width: 8px; height: 8px; cursor: nesw-resize; }
+
 @media (max-width: 1100px) { .fc-tb-search-box { width: 150px; } }
 @media (max-width: 960px) {
   .fc-tb-search-box { width: 120px; }

@@ -1,6 +1,7 @@
 import { engine } from '../engine';
 import { parseRef } from '../grid/a1';
 import { emptyPivot, formatPivot, FUNCS, parseFields } from '../ui/pivot';
+import { loadProviders, providerEditor, type Providers } from '../ui/providers';
 import { api, el, esc, setText } from './dom';
 import type { Env } from './model';
 
@@ -42,14 +43,6 @@ interface CleanResult {
   suggestions: Suggestion[];
 }
 
-interface Settings {
-  configured: boolean;
-  kind: string;
-  url: string;
-  model: string;
-  key_set: boolean;
-}
-
 const QUICK: [string, string][] = [
   ['Summarize', 'Summarize the selected data in a few sentences. Mention totals, ranges and anything unusual.'],
   ['Suggest a formula', 'Propose a formula for the active cell that fits the data around it, and propose it with propose_cells.'],
@@ -65,7 +58,8 @@ export class AssistantTab {
   private readonly input: HTMLTextAreaElement;
   private readonly send: HTMLButtonElement;
   private readonly state: HTMLElement;
-  private readonly form: HTMLFormElement;
+  private readonly form: HTMLElement;
+  private readonly editor = providerEditor((s) => this.saved(s));
   private proposals = new Map<string, Proposal>();
   private specs = new Map<string, string>();
   private cleaning: CleanResult | null = null;
@@ -77,21 +71,15 @@ export class AssistantTab {
       <div class="fc-ai-log" role="log" aria-live="polite"></div>
       <div class="fc-auto-row fc-ai-quick">${QUICK.map(([l], i) => `<button type="button" class="fc-btn" data-q="${i}">${esc(l)}</button>`).join('')}<button type="button" class="fc-btn" data-a="clean">Clean data</button></div>
       <textarea class="fc-auto-input fc-ai-input" rows="3" placeholder="Ask about the selection, or describe a formula, table or column to fill" aria-label="Message the assistant"></textarea>
-      <div class="fc-auto-row"><button type="button" class="fc-btn fc-btn-primary" data-a="send">Send</button><button type="button" class="fc-btn fc-btn-ghost" data-a="settings">Endpoint settings</button></div>
-      <form class="fc-ai-settings" hidden>
-        <label>API style<select class="fc-auto-input" name="kind"><option value="openai">OpenAI compatible (chat completions)</option><option value="anthropic">Anthropic Messages</option></select></label>
-        <label>Endpoint address<input class="fc-auto-input" name="url" placeholder="https://host/v1" spellcheck="false" autocomplete="off"></label>
-        <label>Model<input class="fc-auto-input" name="model" spellcheck="false" autocomplete="off"></label>
-        <label>Key<input class="fc-auto-input" name="key" type="password" autocomplete="off" placeholder="Stays in the engine process's data folder, never in the workbook"></label>
-        <div class="fc-auto-row"><button type="submit" class="fc-btn fc-btn-primary">Save</button><button type="button" class="fc-btn" data-a="clear">Remove endpoint</button></div>
-        <p class="fc-auto-hint fc-ai-msg" aria-live="polite"></p>
-      </form>`;
+      <div class="fc-auto-row"><button type="button" class="fc-btn fc-btn-primary" data-a="send">Send</button><button type="button" class="fc-btn fc-btn-ghost" data-a="settings">Provider settings</button></div>
+      <div class="fc-ai-settings" hidden></div>`;
     const q = <T extends HTMLElement>(s: string) => this.root.querySelector<T>(s)!;
     this.log = q('.fc-ai-log');
     this.input = q('.fc-ai-input');
     this.send = q('[data-a="send"]');
     this.state = q('.fc-ai-state');
     this.form = q('.fc-ai-settings');
+    this.form.appendChild(this.editor.el);
     this.root.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-a],[data-q],[data-apply],[data-fix],[data-chart],[data-pivot]');
       if (!b) return;
@@ -107,7 +95,6 @@ export class AssistantTab {
         } else void this.ask(prompt);
       } else if (b.dataset.a === 'send') void this.ask(this.input.value);
       else if (b.dataset.a === 'settings') this.form.hidden = !this.form.hidden;
-      else if (b.dataset.a === 'clear') void this.saveSettings(true);
       else if (b.dataset.apply) void this.apply(b.dataset.apply, b as HTMLButtonElement);
     });
     this.input.addEventListener('keydown', (e) => {
@@ -116,38 +103,26 @@ export class AssistantTab {
         void this.ask(this.input.value);
       }
     });
-    this.form.addEventListener('submit', (e) => {
-      e.preventDefault();
-      void this.saveSettings(false);
-    });
   }
 
   async load(): Promise<void> {
     try {
-      const s = await api<Settings>('GET', '/api/settings/ai');
-      const f = this.form.elements as unknown as Record<string, HTMLInputElement>;
-      f.kind.value = s.kind;
-      f.url.value = s.url;
-      f.model.value = s.model;
-      f.key.value = '';
-      f.key.placeholder = s.key_set ? 'A key is stored. Leave empty to keep it.' : "Stays in the engine process's data folder, never in the workbook";
-      setText(this.state, s.configured ? `Connected to ${s.url}. The assistant reads what you select and proposes cells; you decide what to apply.` : 'No model is set. FormCel bundles none, so the assistant works offline: Clean data fixes spaces, case, text numbers, dates, duplicates and blank rows, and a request for a chart or a pivot of the selection is planned by fixed rules. Add an OpenAI compatible or Anthropic endpoint under Endpoint settings for formulas, tables and open questions. =AI() returns #N/A until then.');
+      const s = await loadProviders();
+      this.showState(s);
+      await this.editor.refresh();
     } catch {
       setText(this.state, 'The engine process could not be reached.');
     }
   }
 
-  private async saveSettings(clear: boolean): Promise<void> {
-    const f = this.form.elements as unknown as Record<string, HTMLInputElement>;
-    const msg = this.form.querySelector('.fc-ai-msg')!;
-    try {
-      await api('PUT', '/api/settings/ai', { kind: f.kind.value, url: clear ? '' : f.url.value, model: f.model.value, key: clear ? '' : f.key.value || null });
-      setText(msg, clear ? 'The endpoint was removed.' : 'Saved.');
-      await this.load();
-      if (!clear) await this.env.calls.drain(true, true);
-    } catch (err) {
-      setText(msg, err instanceof Error ? err.message : String(err));
-    }
+  private showState(s: Providers): void {
+    const p = s.list.find((x) => x.id === s.active);
+    setText(this.state, s.configured && p ? `Connected to ${p.name} (${p.model}). The assistant reads what you select and proposes cells; you decide what to apply.` : 'No model is set. FormCel bundles none, so the assistant works offline: Clean data fixes spaces, case, text numbers, dates, duplicates and blank rows, and a request for a chart or a pivot of the selection is planned by fixed rules. Choose a provider (OpenCode, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio or your own) under Provider settings for formulas, tables and open questions. =AI() returns #N/A until then.');
+  }
+
+  private saved(s: Providers): void {
+    this.showState(s);
+    if (s.configured) void this.env.calls.drain(true, true);
   }
 
   private say(role: 'user' | 'bot' | 'err', text: string): HTMLElement {

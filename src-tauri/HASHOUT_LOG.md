@@ -38,3 +38,11 @@ Copied whole from the family's file. `DESKTOP` names the entry `ai.nodemode.form
 - logged: v0.50.0 · 2026-12-11
 
 Copied whole from the family's file: the scale lives in `ui-scale.json` in the app's config folder (50 to 200%), and `apply` sets the web view's zoom. FormCel's main window is built in `open_main` with its own `on_page_load` (the traffic lights); `ui_scale::apply` is called first in that handler for every load event, so a reload gets the saved scale too. The window is concealed until the page says `app_ready` (reveal.rs), so it never shows at the wrong size. The engine runs on a new port every start, so the page's own storage does not carry the scale between starts in the desktop app; the file here does. `ui_scale_get` and `ui_scale_set` are registered, listed in `APP_COMMANDS` and allowed with `core:webview:allow-set-webview-zoom` for the main window.
+
+## v0.51.0 entries
+
+### src/titlebar.rs, src/main.rs :: open_main · FormCel's own titlebar (C4)
+- kind: feat
+- logged: v0.51.0 · 2026-12-15
+
+The main window is built with `decorations(titlebar::decorated())`: off on Linux and Windows, on on macOS (overlay titlebar, traffic lights) and on Linux when `titlebar.json` in the app config folder says `{"desktop":true}`. Deciding before the window exists avoids a decorated window flashing and then losing its frame. `window.__FORMCEL_TITLEBAR` tells the page which mode it is in. `titlebar_set` writes the file and calls `set_decorations` live (Linux only). Capabilities: `core:window:allow-start-resize-dragging` for the resize edges, `allow-titlebar-get` and `allow-titlebar-set`; `allow-set-decorations` is no longer needed by the page. `cargo check --locked` passes on Linux; the macOS and Windows builds were not run here.

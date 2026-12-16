@@ -4,7 +4,7 @@ import { setDockKeeps } from './dock-keys';
 import { Dock, type DockKind } from '../dock/dock';
 import { formcelDock } from '../dock-adapter';
 
-const INSTALLS =[['claude', 'Claude Code'], ['codex', 'Codex'], ['cursor', 'Cursor'], ['antigravity', 'Antigravity'], ['grok', 'Grok']] as const;
+const INSTALLS =[['claude', 'Claude Code'], ['codex', 'Codex'], ['opencode', 'OpenCode'], ['grok', 'Grok Build'], ['cursor', 'Cursor'], ['antigravity', 'Antigravity'], ['ollama', 'Ollama']] as const;
 
 function person(run: () => void | Promise<void>): () => void | Promise<void> {
   return () => {
@@ -13,7 +13,7 @@ function person(run: () => void | Promise<void>): () => void | Promise<void> {
   };
 }
 
-export function mountDock(app: HTMLElement, titlebar: HTMLElement): Dock<'antigravity' | 'grok'> {
+export function mountDock(app: HTMLElement, titlebar: HTMLElement): Dock<'antigravity' | 'grok' | 'opencode' | 'ollama'> {
   const dock = new Dock(formcelDock());
   setDockKeeps((event) => dock.keeps(event));
   const cmd = (id: string, title: string, description: string, run: () => void | Promise<void>, extra: { keys?: string; checked?: () => boolean } = {}) =>

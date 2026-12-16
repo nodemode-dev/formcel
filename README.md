@@ -11,12 +11,12 @@
 </p>
 
 <p align="center">
-  <img alt="version 0.50.0" src="https://img.shields.io/badge/version-0.50.0-eef0f4?style=flat-square">
+  <img alt="version 0.51.0" src="https://img.shields.io/badge/version-0.51.0-eef0f4?style=flat-square">
   <img alt="Rust and WebAssembly" src="https://img.shields.io/badge/engine-Rust%20%2B%20WebAssembly-b7410e?style=flat-square&logo=rust&logoColor=white">
   <img alt="TypeScript and Vite" src="https://img.shields.io/badge/TypeScript-Vite-3178c6?style=flat-square">
   <img alt="macOS, Windows, Linux" src="https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-native-2f7bf5?style=flat-square">
   <img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-3a3a3a?style=flat-square">
-  <img alt="Status: Live - v0.50.0" src="https://img.shields.io/badge/status-Live%20--%20v0.50.0-2ea043?style=flat-square">
+  <img alt="Status: Live - v0.51.0" src="https://img.shields.io/badge/status-Live%20--%20v0.51.0-2ea043?style=flat-square">
 </p>
 
 <p align="center">
@@ -114,14 +114,22 @@
 
 ## Built for agents
 
-The window, the command line and the MCP server call the same command catalogue, so what you can click an agent can run. The terminal dock (Mod+J) opens shells, Claude Code tabs with FormCel's tools attached, a Chat tab, and Codex, Cursor, Antigravity and Grok tabs when those programs are on this computer; the engine runs them and each program is your own install. A program that is missing gets an Install button in the dock (and Window, Install Agent Program), which runs its maker's installer in a dock tab with the command shown.
+The window, the command line and the MCP server call the same command catalogue, so what you can click an agent can run. The terminal dock (Mod+J) opens shells, Claude Code tabs with FormCel's tools attached, a Chat tab, and Codex, OpenCode, Grok Build, Cursor, Antigravity and Ollama tabs when those programs are on this computer; the engine runs them and each program is your own install. A program that is missing gets an Install button in the dock (and Window, Install Agent Program), which runs its maker's installer in a dock tab with the command shown. The dock's Assistant tab shows which model provider FormCel's own assistant uses.
 
 ```sh
 ./formcel cli list sort             # the open window's commands, filtered by a word
 ./formcel cli run ribbon.collapse   # run one by id
-./formcel mcp                       # MCP server on stdio for Claude Code, Codex, Cursor, Antigravity and Grok
-./formcel agents install            # register FormCel with Claude Code, Codex, Cursor and Antigravity for your account
+./formcel mcp                       # MCP server on stdio for Claude Code, Codex, Cursor, Antigravity, OpenCode and Grok Build
+./formcel agents install            # register FormCel with Claude Code, Codex, Cursor, Antigravity and OpenCode for your account
 ```
+
+### Model providers
+
+The Assistant and `=AI()` use the model provider you choose under Options, Assistant and Services (or Provider settings in the Assistant pane): OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio, or any OpenAI-compatible or Anthropic-style provider of your own, with its model picked from the provider's own list. OpenCode's models are each sent to the endpoint they need. Keys stay in your system's password store, or encrypted in FormCel's data folder where there is none; never in a workbook. With no provider chosen the assistant works offline with fixed rules.
+
+### Menus and the titlebar
+
+On Linux and Windows FormCel draws its own titlebar: the menus, the workbook name, minimise, maximise and close, with resize edges on every side. On Linux, View, Use the Desktop's Titlebar switches to your desktop's titlebar with FormCel's menus in the row under it. On macOS the menus are in the menu bar at the top of the screen, never inside the window.
 
 `.mcp.json`, `.codex/config.toml` and `.cursor/mcp.json` are already wired in this repo. Each command an outside agent runs asks you in the window, with every argument shown (Deny or Allow once); `./formcel cli run` counts as one, so the window must be open. The stdio bridge and the CLI read the engine's per-run agent key from `mcp-agent.key` in FormCel's data folder; no key is written into a config file. Only the window can change that choice (Preferences, Trust Center, Outside agents). See [`AGENTS.md`](AGENTS.md).
 
@@ -143,6 +151,10 @@ The pages replay the engine's recorded answers that open each workbook; saving a
 | Linux | [Download FormCel for Linux](https://formai.tools/get/formcel/linux) | [FormCel releases on FormCompiler](https://github.com/nodemode-dev/formcompiler/releases?q=formcel-v&expanded=true) |
 
 All FormCel builds are compiled and released from [FormCompiler](https://github.com/nodemode-dev/formcompiler); this repo holds the source.
+
+### Android
+
+FormCel for Android (Android 14 or newer, 64-bit Arm) runs the same window and engine on tablets, Samsung DeX, Chromebooks and phones: the desktop layout with a mouse on a wide screen, a touch-sized layout on tablets and a single column on phones, with the full menu row on each. Spreadsheets (`.xlsx`, `.xlsm`, `.xls`, `.ods`, `.csv`, `.tsv`) open from Files or any app's Share, and every save and export goes through Android's save sheet. The model providers work there too; Claude Code, Codex, OpenCode and Grok Build run inside Termux when it is set up, and the dock explains the two steps when it is not. The terminal, Python cells, macros and OCR stay on the desktop. `setup/build_android` builds `release-dist/formcel-<version>-android-arm64.apk`; see [`android/README.md`](android/README.md).
 
 ## Run it from source
 

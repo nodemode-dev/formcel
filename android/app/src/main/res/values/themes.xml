@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="formcel_background">#121318</color>
+
+    <style name="Theme.Formcel" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@color/formcel_background</item>
+        <item name="android:statusBarColor">@color/formcel_background</item>
+        <item name="android:navigationBarColor">@color/formcel_background</item>
+        <item name="colorPrimary">@color/formcel_background</item>
+        <item name="colorAccent">#F9733F</item>
+    </style>
+</resources>

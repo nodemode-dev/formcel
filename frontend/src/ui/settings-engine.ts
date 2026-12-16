@@ -1,5 +1,6 @@
 import { api, el, esc, setText } from '../automation/dom';
 import { buttonRow, note, numberRow, selectRow, textRow, toggleRow } from './controls';
+import { providerEditor } from './providers';
 
 export interface Panel {
   el: HTMLElement;
@@ -73,54 +74,8 @@ export function folderPanel(): Panel {
   };
 }
 
-interface Ai {
-  configured: boolean;
-  kind: string;
-  url: string;
-  model: string;
-  key_set: boolean;
-  store: { store: string; backend: string };
-}
-
 export function assistantPanel(): Panel {
-  const kind = selectRow('API style', [['openai', 'OpenAI compatible'], ['anthropic', 'Anthropic Messages']], () => undefined);
-  const url = textRow('Endpoint address', () => undefined, { placeholder: 'https://api.example.com/v1' });
-  const model = textRow('Model', () => undefined);
-  const key = textRow('API key', () => undefined, { type: 'password', placeholder: 'Not shown again once saved' });
-  const msg = note('', true);
-  const save = el('button', 'fc-btn fc-btn-primary', 'Save endpoint') as HTMLButtonElement;
-  const clear = el('button', 'fc-btn fc-btn-danger', 'Remove endpoint') as HTMLButtonElement;
-  const bar = el('div', 'fc-row-actions');
-  bar.append(save, clear);
-  const kindSel = kind.el.querySelector('select')!;
-  const paint = (s: Ai): void => {
-    kind.set(s.kind);
-    url.set(s.url);
-    model.set(s.model);
-    key.input.value = '';
-    key.input.placeholder = s.key_set ? 'A key is saved. Type to replace it.' : 'No key saved';
-    setText(msg, s.configured ? `Connected to ${s.url}. The key is kept ${s.store.store === 'system' ? "in your system's password store" : 'in a file in the data folder that only you can read'}, never in the window or a workbook.` : 'No model endpoint is set. The assistant works offline with fixed rules until one is added.');
-  };
-  const send = async (gone: boolean): Promise<void> => {
-    try {
-      paint(await api<Ai>('PUT', '/api/settings/ai', { kind: kindSel.value, url: gone ? '' : url.input.value, model: gone ? '' : model.input.value, key: gone ? '' : key.input.value || null }));
-      if (gone) setText(msg, 'The endpoint was removed.');
-    } catch (err) {
-      setText(msg, failure(err));
-    }
-  };
-  save.addEventListener('click', () => void send(false));
-  clear.addEventListener('click', () => void send(true));
-  return {
-    el: wrap(kind.el, url.el, model.el, key.el, bar, msg),
-    async refresh() {
-      try {
-        paint(await api<Ai>('GET', '/api/settings/ai'));
-      } catch {
-        setText(msg, 'The engine process could not be reached.');
-      }
-    },
-  };
+  return providerEditor();
 }
 
 export function tokenPanel(): Panel {
@@ -139,7 +94,8 @@ export function tokenPanel(): Panel {
   bar.append(make, drop, docs);
   const paint = async (): Promise<void> => {
     try {
-      const s = await api<{ enabled: boolean }>('GET', '/api/settings/api');
+      const s = await api<{ enabled: boolean; error?: string }>('GET', '/api/settings/api');
+      if (s.error) return setText(state, s.error);
       setText(state, s.enabled ? 'A token is required for the REST API: send Authorization: Bearer TOKEN.' : 'No token is set: REST calls from this computer can read, and a call that changes anything is refused until a token is made.');
     } catch {
       setText(state, 'The engine process could not be reached.');
@@ -159,7 +115,7 @@ export function tokenPanel(): Panel {
       await paint();
     });
   });
-  return { el: wrap(state, bar, shown, note('A new token is shown once. The engine keeps it in the system password store when there is one, otherwise in a file only you can read.')), refresh: paint };
+  return { el: wrap(state, bar, shown, note('A new token is shown once. The engine keeps it in the system password store when there is one, otherwise in an encrypted file only you can read.')), refresh: paint };
 }
 
 export function pythonPanel(): Panel {

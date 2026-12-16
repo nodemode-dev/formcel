@@ -1,7 +1,6 @@
 import type { Grid } from '../grid/grid';
 import { MAX_COLS, MAX_ROWS } from '../grid/a1';
 import { getCommand, registerCommand, runCommand } from './commands';
-import { MENUS_IN_WINDOW_KEY, isMac, menusInWindow } from './menubar';
 import { statusBarVisible, setStatusBarVisible, type ViewMode } from './statusbar';
 import { textFieldFocused } from './native-menu';
 import { prefs, updatePrefs } from './prefs';
@@ -85,15 +84,6 @@ export function registerShellCommands(h: ShellHooks): void {
   cmd('view.home-at-launch', 'Show Home at launch', 'Open the Home screen when FormCel starts. When it is off, FormCel opens the workbook you used last.', () => {
     updatePrefs({ startScreen: !autoShowHome() });
   }, { checked: autoShowHome });
-  cmd('view.menus-in-window', 'Menus in window', 'Keep the menus in the window instead of the menu bar at the top of the screen. Takes effect at the next start.', () => {
-    const on = !menusInWindow();
-    try {
-      localStorage.setItem(MENUS_IN_WINDOW_KEY, on ? '1' : '0');
-    } catch {
-      return;
-    }
-    h.toast(on ? 'The menus stay in the window from the next start.' : 'The menus go to the menu bar from the next start.');
-  }, { checked: menusInWindow, enabled: () => '__TAURI_INTERNALS__' in window && isMac() });
   cmd('help.about', 'About FormCel', 'Show the version of FormCel and of its calculation engine.', () => h.about());
 
   document.addEventListener('keydown', (e) => {

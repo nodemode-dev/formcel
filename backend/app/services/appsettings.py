@@ -1,5 +1,5 @@
 from .. import config
-from . import aiclient, secrets
+from . import aiclient, keys
 
 DEFAULTS = {"snapshot_gap": 300, "version_limit": 200, "external_content": True}
 LIMITS = {"snapshot_gap": (30, 86400), "version_limit": (5, 1000)}
@@ -30,7 +30,7 @@ def external_allowed() -> bool:
 
 
 def public() -> dict:
-    return {**values(), "data_dir": str(config.DATA_DIR), "secrets": secrets.where(), "limits": {k: list(v) for k, v in LIMITS.items()}}
+    return {**values(), "data_dir": str(config.DATA_DIR), "secrets": keys.where(), "limits": {k: list(v) for k, v in LIMITS.items()}}
 
 
 def update(patch: dict) -> dict:

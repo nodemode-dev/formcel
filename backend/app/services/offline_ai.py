@@ -284,7 +284,7 @@ def offline_other(prompt: str, p: str, ctx: dict, read_range, out: dict) -> dict
         out["proposals"].append({"sheet": sheet, "start": at, "rows": [row], "note": f"{func} of each numeric column, below the data at {at}"})
         out["text"] = f"Proposed {func} formulas under the data at {at}. Offline suggestions cover totals and averages; a model endpoint writes formulas from a description."
         return out
-    out["text"] = "No model is set, so the assistant works offline. Ask for a chart or a pivot table, for example \"column chart of the selection\" or \"pivot of Sales by Region\"; for a summary, a total or average formula under the data, or a template such as a budget or invoice; or use Clean data. Add an endpoint under Endpoint settings for open questions."
+    out["text"] = "No model is set, so the assistant works offline. Ask for a chart or a pivot table, for example \"column chart of the selection\" or \"pivot of Sales by Region\"; for a summary, a total or average formula under the data, or a template such as a budget or invoice; or use Clean data. Choose a model provider under Provider settings for open questions."
     return out
 
 
