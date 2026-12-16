@@ -34,6 +34,7 @@ CHANGING_TOOL = None
 INAPP_HEADER = None
 VERSION_SITES = [
     ("backend/app/version.py", r'^VERSION = "([^"]+)"'),
+    ("backend/requirements_android.txt", r"^formcel-engine==(\S+)$"),
     ("CHANGELOG.md", r"^## (\S+) ·"),
     ("engine/Cargo.toml", r'^version = "([^"]+)"'),
     ("frontend/package.json", r'^  "version": "([^"]+)"'),

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.52.1 · 2026-12-16
+
+A small fix release.
+
+Fixed
+
+- The Android app builds again. The build asked for the previous version of FormCel's own engine, which it no longer makes, so it could not finish; it now asks for the engine of the same release.
+- The download of the Python runtime the Android app carries could be turned away by a busy server, which stopped the build. It now tries a second copy of the same file and checks that the file is exactly the expected one.
+
 ## 0.52.0 · 2026-12-15
 
 FormCel can be your default spreadsheet app, and it remembers your settings.
