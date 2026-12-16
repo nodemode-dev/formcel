@@ -10,6 +10,7 @@ import { fontsOrTimeout, revealApp } from './ui/desktop';
 import { loadWindowKey } from './ui/window-key';
 import { desktopEntryNotice } from './ui/desktop-entry';
 import { mountAndroid } from './ui/android';
+import { mountDesktopOpen } from './ui/desktop-open';
 
 mountAndroid();
 bootScale();
@@ -49,6 +50,7 @@ activateAll(engine());
 await loadWindowKey();
 const app = new App(parts);
 const entry = desktopEntryNotice(parts.toolbar);
+mountDesktopOpen(app.ready);
 void Promise.race([Promise.all([app.ready, entry]), new Promise((done) => setTimeout(done, 2500))])
   .then(() => fontsOrTimeout(2500))
   .then(revealApp);

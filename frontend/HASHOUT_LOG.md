@@ -2,7 +2,7 @@
 
 Living log of comment content and rationale for the window. Source stays comment-free; it lives here.
 
-Current build version: v0.51.0
+Current build version: v0.52.0
 Unreleased (2026-12-09) · the family MCP standard on the window side:
 - ui/window-key.ts :: `claimCode`, `claimKey`, `forgetClaim`, `signedUrl` · the window takes the key the shell gives, else its kept key if it still works, else claims with the `#claim=` code from the address. The code is removed from the address bar with `history.replaceState` before the request and never kept in sessionStorage. `signedUrl(path, query)` asks `POST /api/window/ticket` for a short-lived signed ticket for the download link (app.ts `download`) and the collaboration EventSource (ui/collab.ts `connect`, which reconnects with a new ticket when the stream closes). Every other read now sends the key header: notices, template thumbnails, VBA project, system fonts, print preview and backstage export.
 - ui/outside-agents.ts :: `SETTLE_MS`, `changed` · an answer within one second of the question set changing, or one that was not offered, is ignored and the question shown again, so a new question cannot swap in under the person's click. With no offered answers the fallback is Deny and Allow once.
@@ -1230,3 +1230,12 @@ The shell injects `__FORMCEL_TITLEBAR`. In `own` (Linux and Windows by default) 
 - logged: v0.51.0 · 2026-12-15
 
 `__FORM_PLATFORM__` sets `data-platform`, `data-form` and `data-keys` before first paint (index.html) and again on `form-platform`. The menu row stays on every form factor and scrolls sideways (orchestrator clarification); tablets and phones get larger rows and targets; phones hide the document title, search, share, account and status bar extras. Shared files arrive by name, are fetched from the inbox route and opened through the same drop path as a dragged file. A click on an `a[download]` that reaches the document is turned into the save sheet: the bytes go to the outbox route and `FormcelAndroid.save` copies them to the chosen place. The VBA module export clicks a detached link and is not caught there.
+
+## v0.52.0 entries
+
+### ui/desktop-open.ts, main.ts · a file opened from the desktop (issue #21)
+- refers-to: ui/desktop-open.ts (mountDesktopOpen, pull, bringIn), main.ts
+- kind: feat
+- logged: v0.52.0 · 2026-12-15
+
+In the desktop app, once `app.ready` settles, the window asks the shell for the files the desktop handed it (`opened_take`), reads each (`opened_read`, an `ArrayBuffer`) and opens it through the same drop path a dragged file takes, so a double-clicked workbook opens exactly as a dropped one, with the same job line and errors. Pulls are chained, so a file announced while another is still being read waits its turn. `window.__formcelOpenDesktop` is what the shell calls when macOS opens a file in a running FormCel. Outside the desktop app this does nothing. The window's settings now survive a restart; why is in the src-tauri log (`window_store.rs`).
