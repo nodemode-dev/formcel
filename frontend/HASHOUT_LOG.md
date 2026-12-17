@@ -671,6 +671,13 @@ Each sheet's view (sizes, hidden, frozen, zoom, tab colour) is saved 500 ms afte
 
 ## package.json {#package}
 
+### vite 8.3.8
+- refers-to: package.json :: devDependencies.vite; package-lock.json (written by `npm install --save-exact vite@8.3.8`, not by hand)
+- kind: warning-context
+- logged: no version · 2026-12-16 (a dependency change on main)
+
+GHSA-p4f5-76q4-ffq7 (critical): Vite 8.3.0 to 8.3.6 lets a dev server exposed to the network run code sent to it, so 8.3.4 (the entry below) failed CI's `npm audit`. The window's dev server is never exposed (`server.host` is false) and Vite does not ship in the app, so users were never at risk; the family rule is zero findings. The pin moves to 8.3.8, the newest 8.3 release, not to 8.4.x as `npm audit fix --force` offers, so the build tool stays on the minor the window was built and checked with. npm moved rolldown and its bindings 1.2.14 to 1.2.19 with it. After: a clean `npm ci` and `npm audit` report 0 vulnerabilities, and `npm run typecheck` and `npm run build` are clean.
+
 ### vite 8.3.4
 - refers-to: package.json :: devDependencies.vite
 - kind: warning-context
