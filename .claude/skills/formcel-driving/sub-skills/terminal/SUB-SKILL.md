@@ -15,7 +15,7 @@ These are for the person to run in the FormCel folder, or for you to run in your
 | --- | --- |
 | Start FormCel (engine and window) | `./formcel` |
 | Connect Claude Code, Codex, Cursor, Antigravity and OpenCode to FormCel for this user | `./formcel agents install` (add `--dry-run` to see what it would do) |
-| Run the MCP server as a client would (stdio) | `./formcel mcp` (it starts the engine if none is running) |
+| Run the MCP server as a client would (stdio) | `./formcel run mcp` (it starts the engine if none is running; `./formcel mcp` does the same). In the installed app: `formcel-engine run mcp`. Add `--check` for one line that says it answers |
 | Run a window command from a shell | `./formcel cli run ID` |
 | Windows | the same commands through `formcel.bat` |
 

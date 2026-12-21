@@ -119,7 +119,7 @@ The window, the command line and the MCP server call the same command catalogue,
 ```sh
 ./formcel cli list sort             # the open window's commands, filtered by a word
 ./formcel cli run ribbon.collapse   # run one by id
-./formcel mcp                       # MCP server on stdio for Claude Code, Codex, Cursor, Antigravity, OpenCode and Grok Build
+./formcel run mcp                   # MCP server on stdio for Claude Code, Codex, Cursor, Antigravity, OpenCode and Grok Build; add --check to see that it answers
 ./formcel agents install            # register FormCel with Claude Code, Codex, Cursor, Antigravity and OpenCode for your account
 ```
 

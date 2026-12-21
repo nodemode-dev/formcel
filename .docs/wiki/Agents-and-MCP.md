@@ -29,7 +29,9 @@ Outside agents drive FormCel through the same command catalogue the menus use. T
 | `describe_command` | Reads | One command's description, parameters and keys |
 | `run_command` | Waits for the person | Runs a command in the open window after Allow once |
 
-Transports: stdio (`./formcel mcp`, which reads the agent key from the data folder and finds the desktop app's engine too) and HTTP (`/mcp` on the engine, protocol versions 2025-11-25, 2025-06-18, 2025-03-26 and 2024-11-05). A window must be open: with none, the tools say "No FormCel window is open".
+The command is `run mcp` in every Form app (`mcp` and `--mcp` do the same). In the installed app the program is the engine: `formcel-engine run mcp`. It asks the running app; with no app open it still answers `initialize` and the tool list by itself, and a tool call opens the app. `run mcp --check` prints one JSON line with the version, the number of tools and the transports.
+
+Transports: stdio (`./formcel run mcp`, which reads the agent key from the data folder and finds the desktop app's engine too) and HTTP (`/mcp` on the engine, protocol versions 2025-11-25, 2025-06-18, 2025-03-26 and 2024-11-05). A window must be open: with none, the tools say "No FormCel window is open".
 
 ## Connecting each client
 

@@ -141,13 +141,27 @@ def served_mcp():
     return tools, http
 
 
+def launch():
+    with open(os.path.join(ROOT, "src-tauri", "tauri.conf.json"), encoding="utf-8") as f:
+        bundled = json.load(f)["bundle"]["externalBin"]
+    engine = next((os.path.basename(b) for b in bundled if b.endswith("-engine")), None)
+    with open(os.path.join(ROOT, "backend", "engine_start.py"), encoding="utf-8") as f:
+        tree = ast.parse(f.read())
+    words = next((ast.literal_eval(n.value)[0] for n in tree.body if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "MCP_WORDS" for t in n.targets)), None)
+    with open(os.path.join(ROOT, "backend", "engine_main.py"), encoding="utf-8") as f:
+        taken = "engine_start.prepare()" in f.read()
+    if not engine or not words or not taken:
+        raise ValueError("the packaged engine or its MCP words were not found")
+    return {"binary": engine, "args": words}
+
+
 def build_manifest():
     tools, http = served_mcp()
     names = [t["name"] for t in tools]
     read_only = [t["name"] for t in tools if (t.get("annotations") or {}).get("readOnlyHint") is True]
     stdio = os.path.isfile(STDIO_SOURCE) and "mcp_stdio.py" in read_bytes(os.path.join(ROOT, LAUNCHER)).decode("utf-8", errors="replace")
     transports = (["stdio"] if stdio else []) + (["http"] if http else [])
-    mcp = {"tools": names, "read_only": read_only, "approval_gated": [n for n in names if n not in read_only], "transports": transports} if names and transports else None
+    mcp = {"tools": names, "read_only": read_only, "approval_gated": [n for n in names if n not in read_only], "transports": transports, "launch": launch()} if names and transports else None
     skills = []
     for skill in skill_names():
         nested = os.path.join(SOURCE, skill, "sub-skills")
