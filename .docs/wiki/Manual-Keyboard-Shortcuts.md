@@ -13,7 +13,8 @@ Every shortcut FormCel lists, from Help > Keyboard Shortcuts (F1 or Ctrl+/) and 
 | Shift+Arrow, Ctrl+A | Extend the selection, select all |
 | Ctrl+G or F5 | Go To |
 | Alt+Q | The Search box (find and run any command) |
-| Alt, then letters | Key tips on the ribbon (Windows and Linux) |
+| Alt, then letters | Key tips on the ribbon (Windows and Linux). On Home, Alt or F10 goes to the menu bar |
+| Alt with the first letter of a menu | Open that menu (Windows and Linux), for example Alt+V for View. In an open menu, type to jump to a command |
 
 ## Editing
 

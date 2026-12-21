@@ -1,6 +1,6 @@
 # Manual: Settings
 
-Every section of Preferences. Open it with File > Options... (Ctrl+,), Preferences on Home, or the gear in the File view. The sections are listed down the left; Collapse tabs folds the list to icons. Back to [[User-Manual]].
+Every section of Preferences. Open it with File > Options... (Ctrl+,), Preferences on Home, or the gear in the title bar or the File view. The sections are listed down the left, and the arrow keys move through them; Collapse tabs folds the list to icons. Back to [[User-Manual]].
 
 ## General
 
@@ -9,7 +9,7 @@ Every section of Preferences. Open it with File > Options... (Ctrl+,), Preferenc
 | User | User name (used for your notes, comments, edits and presence) |
 | New workbooks | Default font for new sheets (Aptos Narrow by default), Default font size, Default view for new sheets (Normal or Page Break Preview), Sheets in a new workbook |
 | Startup | Show the Home screen when FormCel starts |
-| Appearance | Theme (26 themes, among them FORM-DARK, AMOLED Black and light themes), Family theme, Accent colour, Density (Standard, Compact, Comfortable) |
+| Appearance | Theme (Form family theme, Light, High contrast), Family theme (the 26 themes every Form app has, and 13 more under More looks), Accent colour, Density (Standard, Compact, Comfortable) |
 | Interface size | 75, 90, 100, 110, 125 or 150%, or a custom size from 50 to 200% |
 | Reset | Reset All Preferences... (click twice): preferences, theme, text size, your shortcuts and dialog positions go back to how FormCel comes; workbooks are kept |
 | Applications menu | Linux AppImage only: Add to the applications menu |
@@ -64,6 +64,7 @@ Extensions and add-in packages, and Open Scripts (write, record and run scripts 
 | Python cells | Whether Python cells and handlers may run, and their limits (Linux and macOS) |
 | External content | Which workbooks may read files on this computer and fetch web pages |
 | Outside agents | Allow outside agents, or Block all agents. Only the person at the window can change this |
+| Agent dock | Show agent dock tour again. The tour shows by itself only the first time the dock opens |
 
 ## Assistant and Services
 

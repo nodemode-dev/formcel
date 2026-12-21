@@ -11,7 +11,9 @@ Home is the first screen (View > Show Home at Launch turns that off). Its side p
 - **Templates**: finished workbooks with real data, formulas and charts, by category, with a search box. Your own templates (File > Save as Template...) appear here too.
 - **Trash**: deleted workbooks. Restore one, or Delete for good (click again to confirm).
 - **Claude Code**, **Chat** and **Terminal** open the terminal dock ([[Manual-Assistant-and-Agents]]).
-- **Preferences** and **Help** at the bottom. With a workbook open, **Back to workbook** returns to it.
+- **Help** and **Preferences** at the bottom. With a workbook open, **Back to workbook** returns to it.
+
+Drag the panel's edge to make it wider or narrower, double-click the edge to go back to the usual width, and use the arrow button on the edge to hide or show the panel.
 
 Window > Home, or File > Close Workbook (Ctrl+W), saves and returns to Home.
 
