@@ -71,8 +71,8 @@ def base():
 def answering():
     try:
         with urllib.request.urlopen(base() + "/api/health", timeout=2) as r:
-            return r.status == 200
-    except (urllib.error.URLError, OSError):
+            return r.status == 200 and json.loads(r.read().decode("utf-8")).get("app") == "formcel"
+    except (urllib.error.URLError, OSError, ValueError, AttributeError):
         return False
 
 

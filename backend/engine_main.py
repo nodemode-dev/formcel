@@ -14,6 +14,9 @@ import threading
 import time
 from pathlib import Path
 
+import engine_mcp
+import engine_start
+
 PORT_FILE = "engine.port"
 
 
@@ -79,7 +82,36 @@ def announce_port(server) -> None:
     threading.Thread(target=run, name="formcel-port", daemon=True).start()
 
 
+def app_env() -> None:
+    bundled = os.path.join(resource_dir(), "frontend_dist")
+    if os.path.isdir(bundled):
+        os.environ.setdefault("FORMCEL_WINDOW_DIR", bundled)
+
+
+def mcp() -> int:
+    app_env()
+    from app import startup
+
+    bridge = engine_mcp.load_bridge()
+    fixed = bridge.URL != bridge.DEFAULT_URL or bool(os.environ.get("FORMCEL_PORT"))
+
+    def url() -> str:
+        if not fixed:
+            bridge.URL = f"http://127.0.0.1:{bridge.published() or 8199}/mcp"
+        return bridge.URL if bridge.answering() else ""
+
+    def route():
+        from app.routers import mcp
+
+        return mcp.router
+
+    return engine_mcp.serve("FormCel", route, startup, url=url, headers=bridge.agent_headers)
+
+
 def main() -> int:
+    asked = engine_start.prepare()
+    if asked:
+        return mcp()
     if "--selfcheck" in sys.argv:
         return selfcheck()
     if sys.argv[1:2] == ["-I"] and len(sys.argv) > 2:
@@ -92,9 +124,7 @@ def main() -> int:
         from app.services import ossched
 
         return ossched.main()
-    bundled =os.path.join(resource_dir(), "frontend_dist")
-    if os.path.isdir(bundled):
-        os.environ.setdefault("FORMCEL_WINDOW_DIR", bundled)
+    app_env()
     try:
         return serve()
     except Exception:
@@ -112,6 +142,7 @@ def serve() -> int:
         print(f"formcel cannot use its data folder: {err}", file=sys.stderr)
         return 5
     startup.keep_errors(logs)
+    starting = engine_start.watch_start("formcel")
     log = logging.getLogger("formcel")
     if startup.alone():
         beside = startup.app_beside(Path(sys.executable))
@@ -142,6 +173,7 @@ def serve() -> int:
 
     if window_key.stdout_mode():
         print(window_key.LINE + window_key.KEY, flush=True)
+    starting.set()
     try:
         server.run()
     finally:
