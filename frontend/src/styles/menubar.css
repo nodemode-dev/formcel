@@ -29,6 +29,7 @@
 
 .fc-mb-btn:hover,
 .fc-mb-btn.is-open { background: var(--bg-tertiary); color: var(--text-primary); }
+.is-menu-mnemonics .fc-mb-btn::first-letter { text-decoration: underline; }
 
 .fc-mb-menu {
   position: fixed;
