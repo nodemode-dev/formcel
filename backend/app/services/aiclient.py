@@ -75,10 +75,8 @@ def api_token() -> str:
 
 
 def api_token_state() -> tuple[bool, str]:
-    try:
-        return bool(api_token()), ""
-    except keys.SecretsError as e:
-        return True, str(e)
+    held, _, said = keys.summary(keys.API)
+    return held or bool(said), said
 
 
 def set_api_token(value: str) -> None:

@@ -10,6 +10,7 @@ class AppSettingsIn(BaseModel):
     snapshot_gap: int | None = None
     version_limit: int | None = None
     external_content: bool | None = None
+    dock_tour_seen: bool | None = None
 
 
 @router.get("/settings/app", summary="Engine-side options: version snapshots, external content, data folder")
