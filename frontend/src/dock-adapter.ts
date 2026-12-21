@@ -40,16 +40,19 @@ const assistantTab = { id: 'assistant', label: ASSISTANT_LABEL, icon: icon('agen
 const termuxTab = { id: 'termux', label: TERMUX_LABEL, icon: icon('terminal'), mount: mountTermux };
 const ollamaTab = { id: 'ollama', label: OLLAMA_LABEL, icon: icon('agent'), mount: mountDockOllama };
 
-export function formcelDock(): DockAdapter<Extra> {
+export const DOCK_KEY = 'formcel.dock';
+
+export function formcelDock(firstRun: () => boolean): DockAdapter<Extra> {
   return {
+    firstRun,
     words: {
       app: 'FormCel', noun: 'workbook', start: './formcel', example: 'add a total under this column',
       lead: "Ask Claude about your workbook in the line below. It works through FormCel's own tools, and every change shows here and in the window.",
     },
-    strings: { grok: 'Grok Build' },
+    strings: { grok: 'Grok Build', tourClose: 'Skip' },
     placement: {
       mode: 'own',
-      storage: { key: 'formcel.dock', legacy: jsonLegacy(['formcel.terminal'], true) },
+      storage: { key: DOCK_KEY, legacy: jsonLegacy(['formcel.terminal'], true) },
       sizes: { minHeight: 120, maxHeightShare: 0.7, defaultHeight: 280, minWidth: 320, maxWidthShare: 0.6, defaultWidth: 440 },
     },
     isDockChord: (e) => (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.code === 'KeyJ' && !e.repeat && !document.querySelector('.fc-modal:not([hidden])'),
