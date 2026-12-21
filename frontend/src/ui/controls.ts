@@ -12,12 +12,18 @@ function q<T extends Element>(root: Element, sel: string): T {
   return root.querySelector<T>(sel)!;
 }
 
-export function selectRow(label: string, options: ReadonlyArray<readonly [string, string]>, onChange: (v: string) => void): Row<string> {
+export function selectRow(label: string, options: ReadonlyArray<readonly [string, string]>, onChange: (v: string) => void, more?: { label: string; options: ReadonlyArray<readonly [string, string]> }): Row<string> {
   const root = el('label', 'fc-field');
   root.innerHTML = '<span></span><select class="fc-input"></select>';
   setText(q(root, 'span'), label);
   const sel = q<HTMLSelectElement>(root, 'select');
   for (const [v, t] of options) sel.add(new Option(t, v));
+  if (more) {
+    const group = document.createElement('optgroup');
+    group.label = more.label;
+    for (const [v, t] of more.options) group.append(new Option(t, v));
+    sel.append(group);
+  }
   sel.addEventListener('change', () => onChange(sel.value));
   return {
     el: root,
