@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.53.0 · 2026-12-21
+
+A safer start on Windows, one command for agents, and the parts every Form app now shares. The Windows changes were not run on Windows before this release.
+
+Added
+
+- `./formcel run mcp` starts FormCel's MCP server for Claude Code and other agents, from the source or the installed app, also while the window is closed; a tool that needs the window opens it. `run mcp --check` says whether it works.
+- Menus open from the keyboard on Windows and Linux: Alt with the first letter of a menu, and Alt or F10 on Home, where there is no ribbon. In an open menu, type to jump to a command.
+- All 26 family themes are in Preferences, with Graphite, Dusk, Fjord, Aurora and Cocoa new, and FormCel's own 13 looks under More looks.
+- Show agent dock tour again, in Preferences, Trust Center.
+
+Changed
+
+- The agent dock's tour shows the first time the dock opens and not again, whether you finish it, skip it or close the dock.
+- The lists of the choice boxes follow the theme and scroll inside the window.
+- Home's side panel: double-click its edge for the usual width, or use the arrow keys on it. Recent workbooks come before the demos.
+- Preferences shows which keys are saved without opening the system's password store, so it asks for your password less often. A key is read only when something uses it.
+- The gear is the last button of the title bar, and the arrow keys move through the sections of Preferences.
+- The Windows app's engine is a folder beside the app, so nothing is unpacked at each start.
+
+Fixed
+
+- Windows: two ways a start could hang are closed. The engine no longer asks a Windows service (WMI) that may never answer, and nothing it loads or starts can wait on the pipe to its window, which stopped FormWav on one PC. Neither was reported for FormCel.
+- A click on a section far down in Preferences lit the sections it passed on the way.
+- The Assistant tab's icon in the dock was twice its size and ran into the name.
+
 ## 0.52.1 · 2026-12-16
 
 A small fix release.
