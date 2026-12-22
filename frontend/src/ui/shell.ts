@@ -50,8 +50,8 @@ export function mountShell(root: HTMLElement): ShellParts {
         <button type="button" class="fc-tool fc-tb-terminal" title="Terminal (Ctrl+J)" aria-label="Terminal" aria-pressed="false">${icon('terminal')}</button>
         <button type="button" class="fc-tool fc-tb-share" title="Share" aria-label="Share">${icon('share')}</button>
         <button type="button" class="fc-tb-account" aria-label="Account"></button>
-        <button type="button" class="fc-tool fc-tb-settings" title="Settings (Ctrl+,)" aria-label="Settings">${icon('settings')}</button>
         <span class="fc-status" data-state="pending" role="status" aria-live="polite"><span class="fc-status-dot"></span><span class="fc-status-text"></span></span>
+        <button type="button" class="fc-tool fc-tb-settings" title="Preferences (Ctrl+,)" aria-label="Preferences" data-prefs-open aria-haspopup="dialog" aria-expanded="false">${icon('settings')}</button>
       </div>
       <div class="fc-caption" hidden>
         <button type="button" class="fc-caption-btn" data-cap="min" title="Minimize" aria-label="Minimize">${icon('capMin')}</button>

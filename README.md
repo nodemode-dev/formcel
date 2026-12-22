@@ -11,12 +11,12 @@
 </p>
 
 <p align="center">
-  <img alt="version 0.52.1" src="https://img.shields.io/badge/version-0.52.1-eef0f4?style=flat-square">
+  <img alt="version 0.53.0" src="https://img.shields.io/badge/version-0.53.0-eef0f4?style=flat-square">
   <img alt="Rust and WebAssembly" src="https://img.shields.io/badge/engine-Rust%20%2B%20WebAssembly-b7410e?style=flat-square&logo=rust&logoColor=white">
   <img alt="TypeScript and Vite" src="https://img.shields.io/badge/TypeScript-Vite-3178c6?style=flat-square">
   <img alt="macOS, Windows, Linux" src="https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-native-2f7bf5?style=flat-square">
   <img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-3a3a3a?style=flat-square">
-  <img alt="Status: Live - v0.52.1" src="https://img.shields.io/badge/status-Live%20--%20v0.52.1-2ea043?style=flat-square">
+  <img alt="Status: Live - v0.53.0" src="https://img.shields.io/badge/status-Live%20--%20v0.53.0-2ea043?style=flat-square">
 </p>
 
 <p align="center">
@@ -119,7 +119,7 @@ The window, the command line and the MCP server call the same command catalogue,
 ```sh
 ./formcel cli list sort             # the open window's commands, filtered by a word
 ./formcel cli run ribbon.collapse   # run one by id
-./formcel mcp                       # MCP server on stdio for Claude Code, Codex, Cursor, Antigravity, OpenCode and Grok Build
+./formcel run mcp                   # MCP server on stdio for Claude Code, Codex, Cursor, Antigravity, OpenCode and Grok Build; add --check to see that it answers
 ./formcel agents install            # register FormCel with Claude Code, Codex, Cursor, Antigravity and OpenCode for your account
 ```
 

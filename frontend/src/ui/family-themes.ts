@@ -10,8 +10,7 @@ export const DEFAULT_FAMILY_THEME = 'form-dark';
 
 export const DEFAULT_ACCENT = '#3ecf8e';
 
-export const OFFERED = ['form-dark', 'studio', 'nodemode-dark', 'light', 'github-dark', 'sand', 'amoled', 'paper', 'mist', 'sage', 'blossom',
-  'nineties', 'duck', 'pro-dark', 'pro-medium-grey', 'pro-light-grey', 'pro-light', 'classic', 'solarized-dark', 'adwaita-light', 'adwaita-dark', 'breeze-dark', 'soft-light', 'soft-dark'];
+const FAMILY = 26;
 
 export const FAMILY_THEMES: ReadonlyArray<readonly [string, string, readonly string[]]> = [
   ['form-dark', 'FORM-DARK', ['#000000', '#000000', '#141414', '#262626', '#3a3a3a', '#ededed', '#a6a6a6', '#858585', '#000000', '#262626', '#000000']],
@@ -35,6 +34,11 @@ export const FAMILY_THEMES: ReadonlyArray<readonly [string, string, readonly str
   ['mist', 'Mist (light)', ['#e6eaef', '#f3f6f9', '#dbe1e8', '#c7d0da', '#b2bcc8', '#1c232b', '#3f4955', '#7a8592', '#e1e6ec', 'rgba(30,45,60,0.10)', '#eef2f6']],
   ['sage', 'Sage (light)', ['#e5ebe2', '#f3f7f1', '#d9e1d5', '#c4cfbf', '#afbca9', '#1d261b', '#3f4b3c', '#7a8676', '#e0e7dc', 'rgba(35,55,30,0.10)', '#edf2ea']],
   ['blossom', 'Blossom (light)', ['#f1e6e8', '#fbf4f5', '#e8dadd', '#dbc6cb', '#c9b0b6', '#2a1d21', '#523f44', '#8f7a80', '#ede1e4', 'rgba(70,35,45,0.10)', '#f7eef0']],
+  ['graphite', 'Graphite', ['#16171a', '#1c1d21', '#26282d', '#30333a', '#3d4048', '#eceef1', '#a3a7af', '#71757d', '#1a1b1f', '#3a3d44', '#202226']],
+  ['dusk', 'Dusk', ['#15121c', '#1c1826', '#272236', '#352e4a', '#443b5c', '#f0ecf7', '#aaa2bd', '#776f8c', '#19151f', '#3d3552', '#211c2e']],
+  ['fjord', 'Fjord', ['#1b212b', '#222936', '#2c3544', '#384356', '#465268', '#e9eef5', '#a7b2c2', '#76839a', '#1f2531', '#414c60', '#27303e']],
+  ['aurora', 'Aurora', ['#0a1716', '#0f1f1e', '#172d2b', '#21403d', '#2c524e', '#e7f5f3', '#9dbdb8', '#6a8c87', '#0d1b1a', '#284a46', '#132625']],
+  ['cocoa', 'Cocoa', ['#1a1411', '#221a16', '#2e241f', '#3d3029', '#4d3d34', '#f4ece7', '#b9a89e', '#87766c', '#1e1714', '#46382f', '#281f1b']],
   ['nineties', '90s', ['#c0c0c0', '#d4d0c8', '#b4b0a8', '#808080', '#ffffff', '#000000', '#202020', '#585858', '#008080', 'rgba(0,0,0,0.12)', '#d4d0c8']],
   ['duck', 'Duck', ['#e9e4f7', '#f4f1fc', '#d9d2ef', '#c7bde6', '#b3a6dc', '#2b2540', '#4f4770', '#7a7299', '#e2dcf2', 'rgba(90,70,150,0.10)', '#f4f1fc']],
   ['pro-dark', 'Pro Dark', ['#1f1f1f', '#2b2b2b', '#363636', '#4a4a4a', '#818181', '#ececec', '#bdbdbd', '#a0a0a0', '#181818', 'rgba(255,255,255,0.05)']],
@@ -65,9 +69,9 @@ export function familyThemeId(): string {
   return FAMILY_THEMES.some(([k]) => k === id) ? id : DEFAULT_FAMILY_THEME;
 }
 
-export function offeredThemes(): ReadonlyArray<readonly [string, string]> {
-  const kept = familyThemeId();
-  return FAMILY_THEMES.filter(([id]) => OFFERED.includes(id) || id === kept).map(([id, label]) => [id, label] as const);
+export function offeredThemes(): { family: ReadonlyArray<readonly [string, string]>; more: ReadonlyArray<readonly [string, string]> } {
+  const all = FAMILY_THEMES.map(([id, label]) => [id, label] as const);
+  return { family: all.slice(0, FAMILY), more: all.slice(FAMILY) };
 }
 
 export function accentInk(hex: string): '#000000' | '#ffffff' {

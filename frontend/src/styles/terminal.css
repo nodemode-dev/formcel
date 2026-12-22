@@ -8,6 +8,7 @@
 :root[data-ft-dock-side="right"] #app > .ft-dock { grid-area: 2 / 2; }
 
 .ft-dock-tab > .ft-icon { margin: 0 0.5px; }
+.ft-dock-tab-icon > .fc-icon, .ft-dock-tab-icon > .fc-icon svg { width: 100%; height: 100%; }
 .ft-dock-ask-mark { width: 26px; height: 26px; }
 .ft-dock-note .fc-btn { height: 26px; font-size: var(--text-sm); }
 .ft-chat-status { padding: 0; }

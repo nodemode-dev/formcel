@@ -107,9 +107,9 @@ export class Home {
         <div class="fc-home-nav-sep"></div>
         <div class="fc-home-nav-title">Agents</div>
         ${cmdItem('data-cmd="claude-code"', 'agent', 'Claude Code')}${cmdItem('data-cmd="claude-chat"', 'agentChat', 'Chat')}${cmdItem('data-cmd="terminal-toggle"', 'terminal', 'Terminal')}</div>
-        <div class="fc-home-nav-foot"><button class="fc-home-nav-item fc-home-back" type="button" data-a="back" hidden>${icon('chevronLeft')}<span>Back to workbook</span></button>${cmdItem('data-cmd="app.settings"', 'settings', 'Preferences')}${cmdItem('data-cmd="a11y.shortcuts"', 'info', 'Help')}</div>
+        <div class="fc-home-nav-foot"><button class="fc-home-nav-item fc-home-back" type="button" data-a="back" hidden>${icon('chevronLeft')}<span>Back to workbook</span></button>${cmdItem('data-cmd="a11y.shortcuts"', 'info', 'Help')}${cmdItem('data-cmd="app.settings" data-prefs-open aria-haspopup="dialog" aria-expanded="false"', 'settings', 'Preferences')}</div>
       </nav>
-      <div class="fc-home-resizer" role="separator" aria-orientation="vertical" aria-label="Resize the side panel"></div>
+      <div class="fc-home-resizer" role="separator" aria-orientation="vertical" aria-label="Resize the side panel" tabindex="0" aria-valuemin="180" aria-valuemax="420" aria-valuenow="232" title="Drag to resize, double-click to reset"></div>
       <button class="fc-home-nav-hide" type="button" title="Hide the side panel" aria-label="Hide the side panel">${icon('chevronLeft')}</button>
       <button class="fc-home-nav-show" type="button" title="Show the side panel" aria-label="Show the side panel">${icon('chevronRight')}</button>
       <div class="fc-home-body">
@@ -128,8 +128,8 @@ export class Home {
               <input type="file" class="fc-file" accept=".xlsx,.xlsm,.xls,.ods,.csv,.tsv,.txt,.html,.htm,.pdf" hidden>
             </div>
           </div>
-          <section class="fc-home-section" data-home-section="demos"><div class="fc-home-section-head"><h2 class="fc-home-section-title">Demos</h2><span class="fc-home-section-note">Each opens as a new workbook. Nothing of yours is changed.</span></div><div class="fc-home-demos">${DEMOS.map((d) => `<button class="fc-home-demo" type="button" data-demo="${d.id}" aria-busy="false"><span class="fc-home-demo-pic">${d.cover()}</span><span class="fc-home-demo-title">${d.title}</span><span class="fc-home-demo-blurb">${d.blurb}</span></button>`).join('')}</div></section>
           <section class="fc-home-section"><div class="fc-home-section-head"><h2 class="fc-home-section-title">Recent</h2><button class="fc-btn fc-btn-ghost" type="button" data-v="recent">See all</button></div><div class="fc-home-slot" data-slot="start"></div></section>
+          <section class="fc-home-section" data-home-section="demos"><div class="fc-home-section-head"><h2 class="fc-home-section-title">Demos</h2><span class="fc-home-section-note">Each opens as a new workbook. Nothing of yours is changed.</span></div><div class="fc-home-demos">${DEMOS.map((d) => `<button class="fc-home-demo" type="button" data-demo="${d.id}" aria-busy="false"><span class="fc-home-demo-pic">${d.cover()}</span><span class="fc-home-demo-title">${d.title}</span><span class="fc-home-demo-blurb">${d.blurb}</span></button>`).join('')}</div></section>
           <section class="fc-home-section"><div class="fc-home-section-head"><h2 class="fc-home-section-title">New workbook</h2><button class="fc-btn fc-btn-ghost" type="button" data-v="templates">More templates...</button></div><div class="fc-home-sizes"><button class="fc-home-size" type="button" data-a="blank" data-key="__blank"><span class="fc-home-size-box"><span class="fc-home-blank" style="aspect-ratio: 4 / 3"></span></span><span class="fc-home-size-name">Blank workbook</span><span class="fc-home-size-meta">One empty sheet</span></button><span class="fc-home-tpls"></span></div></section>
         </div>
         <div class="fc-home-page" data-page="recent" hidden>
@@ -213,13 +213,30 @@ export class Home {
       } catch { return; }
     };
     const hide = (on: boolean): void => { root.classList.toggle('is-nav-hidden', on); save(); };
+    let width = 232;
+    const paint = (px: number): void => {
+      width = Math.round(Math.max(180, Math.min(420, px)));
+      root.style.setProperty('--fc-home-nav-w', `${width}px`);
+      bar.setAttribute('aria-valuenow', String(width));
+    };
     try {
-      const w = localStorage.getItem('formcel.homeNav');
-      if (w) root.style.setProperty('--fc-home-nav-w', w.trim());
+      const w = parseFloat(localStorage.getItem('formcel.homeNav') ?? '');
+      if (Number.isFinite(w)) paint(w);
       if (localStorage.getItem('formcel.homeNavHidden') === '1') root.classList.add('is-nav-hidden');
     } catch { void 0; }
-    root.querySelector('.fc-home-nav-hide')!.addEventListener('click', () => hide(true));
-    root.querySelector('.fc-home-nav-show')!.addEventListener('click', () => hide(false));
+    const hideBtn = root.querySelector<HTMLElement>('.fc-home-nav-hide')!;
+    const showBtn = root.querySelector<HTMLElement>('.fc-home-nav-show')!;
+    hideBtn.addEventListener('click', () => { hide(true); showBtn.focus({ preventScroll: true }); });
+    showBtn.addEventListener('click', () => { hide(false); hideBtn.focus({ preventScroll: true }); });
+    bar.addEventListener('dblclick', () => { paint(232); save(); });
+    bar.addEventListener('keydown', (e) => {
+      const step = e.shiftKey ? 32 : 8;
+      const to = e.key === 'ArrowLeft' ? width - step : e.key === 'ArrowRight' ? width + step : e.key === 'Home' ? 180 : e.key === 'End' ? 420 : e.key === 'Enter' ? 232 : NaN;
+      if (Number.isNaN(to)) return;
+      e.preventDefault();
+      paint(to);
+      save();
+    });
     const list = root.querySelector<HTMLElement>('.fc-home-nav-scroll')!;
     const more = (): void => {
       const above = list.scrollTop > 1;
@@ -234,22 +251,25 @@ export class Home {
     bar.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       const x0 = e.clientX;
-      const start = root.querySelector('.fc-home-nav')!.getBoundingClientRect().width || 232;
+      if (e.button !== 0) return;
+      const start = width;
+      bar.setPointerCapture(e.pointerId);
       bar.classList.add('is-dragging');
       const mv = (ev: PointerEvent): void => {
         const raw = start + ev.clientX - x0;
-        const collapse = raw < 120;
-        if (root.classList.contains('is-nav-hidden') !== collapse) root.classList.toggle('is-nav-hidden', collapse);
-        if (!collapse) root.style.setProperty('--fc-home-nav-w', `${Math.round(Math.max(180, Math.min(420, raw)))}px`);
+        if (raw < 120) { paint(start); up(); hide(true); return; }
+        paint(raw);
       };
       const up = (): void => {
         bar.classList.remove('is-dragging');
-        window.removeEventListener('pointermove', mv);
-        window.removeEventListener('pointerup', up);
+        bar.removeEventListener('pointermove', mv);
+        bar.removeEventListener('pointerup', up);
+        bar.removeEventListener('pointercancel', up);
         save();
       };
-      window.addEventListener('pointermove', mv);
-      window.addEventListener('pointerup', up);
+      bar.addEventListener('pointermove', mv);
+      bar.addEventListener('pointerup', up);
+      bar.addEventListener('pointercancel', up);
     });
   }
 

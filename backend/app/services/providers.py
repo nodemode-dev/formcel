@@ -176,11 +176,8 @@ def public() -> dict:
     data = load()
     rows = []
     for p in data["list"]:
-        try:
-            k, said = key(p["id"]), ""
-        except keys.SecretsError as e:
-            k, said = "", str(e)
-        rows.append({**p, "key_set": bool(k), "last4": k[-4:] if len(k) >= 8 else None, "local": _local(p), "key_error": said})
+        held, last4, said = keys.summary(key_ref(p["id"]))
+        rows.append({**p, "key_set": held, "last4": last4 or None, "local": _local(p), "key_error": said})
     active = find(data) or {}
     return {"active": data["active"], "list": rows, "configured": bool(active.get("base_url") and active.get("model")), "store": keys.where(),
             "presets": [p.id for p in PRESETS]}

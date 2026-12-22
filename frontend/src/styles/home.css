@@ -34,7 +34,8 @@
 .fc-home-body { grid-column: -2 / -1; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 32px 40px 56px; }
 .fc-home-resizer { position: relative; min-width: 0; background: var(--bg-secondary); cursor: col-resize; touch-action: none; }
 .fc-home-resizer::after { content: ''; position: absolute; top: 0; bottom: 0; right: 0; width: 1px; background: var(--border-color); transform-origin: right center; transition: background-color var(--transition-fast), transform var(--transition-fast); }
-.fc-home-resizer:hover::after, .fc-home-resizer.is-dragging::after { background: var(--accent-color); transform: scaleX(2); }
+.fc-home-resizer:focus-visible { outline: 0; }
+.fc-home-resizer:hover::after, .fc-home-resizer.is-dragging::after, .fc-home-resizer:focus-visible::after { background: var(--accent-color); transform: scaleX(2); }
 .fc-home-nav-hide, .fc-home-nav-show { position: absolute; top: 50%; z-index: var(--z-raised); display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 56px; margin-top: -28px; padding: 0; border: 1px solid var(--border-light); border-left: 0; border-radius: 0 var(--radius-md) var(--radius-md) 0; background: var(--bg-tertiary); color: var(--text-secondary); cursor: pointer; }
 .fc-home-nav-hide .fc-icon, .fc-home-nav-show .fc-icon { --icon-box: 14px; --icon-size: 14px; }
 .fc-home-nav-hide:hover, .fc-home-nav-show:hover { color: var(--text-primary); }

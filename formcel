@@ -7,7 +7,8 @@ usage() {
 usage: ./formcel [command]
 
   (none) | boot          boot the engine (8199) and the window (5199) together
-  mcp [--where]          FormCel over MCP's stdio transport, for Claude Code, Codex, Cursor, Antigravity, OpenCode and Claude Desktop
+  run mcp [--where]      FormCel over MCP's stdio transport, for Claude Code, Codex, Cursor, Antigravity, OpenCode and Claude Desktop; mcp does the same
+  run mcp --check        one line that says the MCP server answers, with its version and number of tools
   agents sync | check    mirror .claude/skills into .agents/skills; check the mirror, the skills and the MCP configs
   agents install [--dry-run] [claude|codex|cursor|antigravity|opencode]  register FormCel with those clients for this user
   cli list [text] | describe ID | run ID [key=value ...]  the window's commands from a shell
@@ -17,6 +18,13 @@ EOF
 }
 cmd="${1:-boot}"
 [ $# -gt 0 ] && shift
+if [ "$cmd" = run ] && [ "${1:-}" = mcp ]; then cmd=mcp; shift; fi
+if [ "$cmd" = mcp ] && [ "${1:-}" = --check ]; then
+  py=backend/venv/bin/python
+  [ -x "$py" ] || py=backend/venv/Scripts/python.exe
+  [ -x "$py" ] || { echo '[formcel] backend venv missing, run ./formcel_oc_install' >&2; exit 1; }
+  exec "$py" backend/engine_main.py mcp --check
+fi
 case "$cmd" in
   boot) ;;
   mcp) exec python3 setup/mcp_stdio.py "$@" ;;

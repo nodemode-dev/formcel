@@ -6,7 +6,7 @@ the sealed one reads back. A key that cannot be moved stays where it was and is 
 never treated as absent.
 """
 
-from .. import config, form_secrets
+from .. import config, form_secrets, key_index
 
 APP_ID = "formcel"
 API = "api"
@@ -39,6 +39,7 @@ def migrate() -> None:
             continue
         try:
             form_secrets.migrate_plain(name, old)
+            key_index.get(name)
         except SecretsError as e:
             _failed[name] = (str(e), group, field)
             continue
@@ -51,19 +52,25 @@ def start(android_key=None) -> None:
 
 
 def get(name: str) -> str:
-    value = form_secrets.get(name)
+    value = key_index.get(name)
     if value is None and name in _failed:
         raise SecretsError(_failed[name][0])
     return value or ""
+
+
+def summary(name: str) -> tuple[bool, str, str]:
+    """(saved, last four, what is wrong) for a settings screen. Never opens the system password store."""
+    held, last4 = key_index.summary(name)
+    return held, last4, "" if held or name not in _failed else _failed[name][0]
 
 
 def put(name: str, value: str) -> None:
     """Store a value, or delete it when empty. An old copy that could not be moved is removed
     only here, when the user replaces or clears that same key."""
     if value:
-        form_secrets.set(name, value)
+        key_index.put(name, value)
     else:
-        form_secrets.delete(name)
+        key_index.delete(name)
     old = _failed.pop(name, None)
     if old:
         from . import aiclient
@@ -72,4 +79,6 @@ def put(name: str, value: str) -> None:
 
 
 def where() -> dict:
+    if key_index.store() == "system":
+        return {"store": "system", "backend": "system password store"}
     return form_secrets.where()

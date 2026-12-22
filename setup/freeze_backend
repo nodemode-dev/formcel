@@ -70,6 +70,10 @@ fi
 if [ "$ext" = .exe ] && [ "${FORMCEL_ENGINE_WINDOWED:-1}" != 0 ]; then
   extra+=(--noconsole)
 fi
+if [ "$ext" = .exe ]; then
+  mode=--onedir
+  extra+=(--contents-directory formcel-engine-files)
+fi
 rm -rf build/pyinstaller dist-engine
 pyinstaller --noconfirm --clean "$mode" --name formcel-engine \
   --distpath dist-engine --workpath build/pyinstaller --specpath build/pyinstaller \
@@ -80,11 +84,12 @@ pyinstaller --noconfirm --clean "$mode" --name formcel-engine \
   --add-data "$root/backend/app/services/pyrun_child.py${sep}app/services" \
   --add-data "$root/backend/app/services/gas_runner.js${sep}app/services" \
   --add-data "$root/THIRD-PARTY-NOTICES.txt${sep}." \
+  --add-data "$root/setup/mcp_stdio.py${sep}." \
   --collect-submodules app --collect-submodules uvicorn --hidden-import formcel_engine \
   --exclude-module psycopg --exclude-module psycopg_binary --exclude-module chardet \
   "${extra[@]}" \
   "$root/backend/engine_main.py"
-if [ "$mode" = --onedir ]; then
+if [ "$os" = Darwin ]; then
   out="$root/src-tauri/engine"
   rm -rf "$out"
   cp -R dist-engine/formcel-engine "$out"
@@ -95,6 +100,14 @@ if [ "$mode" = --onedir ]; then
 fi
 mkdir -p "$root/src-tauri/binaries"
 out="$root/src-tauri/binaries/formcel-engine-${triple}${ext}"
+if [ "$ext" = .exe ]; then
+  rm -rf "$root/src-tauri/binaries/formcel-engine-files"
+  cp dist-engine/formcel-engine/formcel-engine.exe "$out"
+  cp -R dist-engine/formcel-engine/formcel-engine-files "$root/src-tauri/binaries/formcel-engine-files"
+  dist-engine/formcel-engine/formcel-engine.exe --selfcheck
+  echo "sidecar ready: $out"
+  exit 0
+fi
 cp "dist-engine/formcel-engine${ext}" "$out"
 "$out" --selfcheck
 echo "sidecar ready: $out"

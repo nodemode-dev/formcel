@@ -50,7 +50,7 @@ Python cells and Python handlers do not run on Windows ([[Scripts-and-Macros]]).
 | Command | What it does |
 | --- | --- |
 | `./formcel` or `./formcel boot` | Engine (8199) and window (5199) together |
-| `./formcel mcp [--where]` | FormCel over MCP's stdio transport |
+| `./formcel run mcp [--where]` | FormCel over MCP's stdio transport (`mcp` does the same; `run mcp --check` says whether it answers) |
 | `./formcel agents sync`, `check`, `install [--dry-run] [client]` | The agent kit ([[Agents-and-MCP]]) |
 | `./formcel cli list [text]`, `describe ID`, `run ID [key=value ...]` | The open window's commands from a shell |
 | `./formcel mcpb check`, `build DIR` | The Claude Desktop extension manifest |

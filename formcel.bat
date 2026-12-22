@@ -1,5 +1,6 @@
 @echo off
 cd /d "%~dp0"
+if /i "%~1 %~2"=="run mcp" ( shift & goto :mcp )
 if /i "%~1"=="mcp" goto :mcp
 if /i "%~1"=="agents" goto :agents
 if /i "%~1"=="cli" goto :cli
@@ -16,7 +17,12 @@ if exist frontend (
 exit /b 0
 
 :mcp
+if /i "%~2"=="--check" goto :mcp_check
 python setup\mcp_stdio.py %2 %3 %4 %5 %6 %7 %8 %9
+exit /b %errorlevel%
+:mcp_check
+if not exist backend\venv\Scripts\python.exe ( echo [formcel] backend venv missing, run formcel_oc_install.bat 1>&2 & exit /b 1 )
+backend\venv\Scripts\python.exe backend\engine_main.py mcp --check
 exit /b %errorlevel%
 :agents
 python setup\agents.py %2 %3 %4 %5 %6 %7 %8 %9

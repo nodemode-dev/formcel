@@ -8,6 +8,7 @@ import { withJob } from './jobs';
 import { actions, el, makeModal, type Modal } from './modal';
 import { NativeMenus, wantsNativeMenus } from './native-menu';
 import { thirdPartyNotices } from './notices';
+import { installSelectLists } from './select-list';
 import { registerShellCommands } from './shellcmds';
 import type { ShellParts } from './shell';
 import { StatusBar, type ViewMode } from './statusbar';
@@ -106,7 +107,8 @@ export function mountChrome(p: ShellParts, h: ChromeHost): StatusBar {
     about,
     toast: (t) => h.toast(t),
   });
-  new MenuBar(p.menubar, excelMenus());
+  new MenuBar(p.menubar, excelMenus(), () => !!document.querySelector('.fc-sheet:not([hidden])'));
+  installSelectLists();
   if (wantsNativeMenus()) {
     const native = new NativeMenus(excelMenus);
     void native.build().catch(() => undefined);

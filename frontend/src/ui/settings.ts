@@ -9,6 +9,7 @@ import { listCommands, registerCommand, runCommand } from './commands';
 import { fontField } from './fontpicker';
 import { buttonRow, colorRow, note, numberRow, selectRow, textRow, toggleRow, type Row } from './controls';
 import { Dialog } from './dialog';
+import { showDockTourAgain } from './dock-mount';
 import { icon, type IconName } from './icons';
 import { CHANGED, DEFAULT_AC, prefs, resetPrefs, updatePrefs, type Prefs } from './prefs';
 import { agentsPanel } from './agents-allow';
@@ -84,6 +85,8 @@ export class SettingsDialog extends Dialog {
   private wireRaf = 0;
   private wireD = '';
   private portY = -1;
+  private aim = false;
+  private readonly tourNote = note('', true);
   private calcRows: Row<unknown>[] = [];
   private calcSync: (() => void) | null = null;
 
@@ -129,11 +132,29 @@ export class SettingsDialog extends Dialog {
     port.setAttribute('aria-hidden', 'true');
     this.frame.append(rail, wire, port);
     this.shell = { rail, port, shade: wire.querySelector<SVGPathElement>('.fc-prefs-wire-shade')!, line: wire.querySelector<SVGPathElement>('.fc-prefs-wire-line')! };
-    this.pages.addEventListener('scroll', () => this.queueSpy(), { passive: true });
+    this.pages.addEventListener('scroll', () => {
+      if (this.aim) this.spyMuted = performance.now() + 200;
+      this.queueSpy();
+    }, { passive: true });
+    for (const type of ['scrollend', 'wheel', 'pointerdown', 'keydown']) this.pages.addEventListener(type, () => { this.aim = false; }, { passive: true });
     new ResizeObserver(() => this.queueWire()).observe(this.frame);
     window.addEventListener('resize', () => this.queueWire());
     this.button('Done', 'primary', () => this.close());
-    this.onClose = () => this.host.grid.focus();
+    this.onClose = () => { this.expandGears(false); this.host.grid.focus(); };
+    this.nav.addEventListener('keydown', (e) => {
+      const tabs = Array.from(this.nav.children) as HTMLElement[];
+      const at = tabs.indexOf(document.activeElement as HTMLElement);
+      const to = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? at + 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? at - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : NaN;
+      if (at < 0 || Number.isNaN(to)) return;
+      e.preventDefault();
+      const tab = tabs[(to + tabs.length) % tabs.length];
+      tab.focus();
+      this.showSection(tab.dataset.section!, 'smooth');
+    });
+  }
+
+  private expandGears(on: boolean): void {
+    for (const b of Array.from(document.querySelectorAll<HTMLElement>('[data-prefs-open]'))) if (b.getAttribute('aria-expanded') !== String(on)) b.setAttribute('aria-expanded', String(on));
   }
 
   private change(patch: Partial<Prefs>): void {
@@ -212,13 +233,14 @@ export class SettingsDialog extends Dialog {
       setTheme(v as ThemeName);
       applyAccent();
     });
-    const familyRow = selectRow('Family theme', offeredThemes(), (v) => {
+    const looks = offeredThemes();
+    const familyRow = selectRow('Family theme', looks.family, (v) => {
       setTheme('dark');
       setFamilyTheme(v);
       rebaseTheme();
       applyAccent();
       themeRow.set('dark');
-    });
+    }, { label: 'More looks', options: looks.more });
     const accent = colorRow('Accent colour', (v) => this.change({ accent: v }), DEFAULT_ACCENT);
     const density = selectRow('Density', [['', 'Standard'], ['compact', 'Compact'], ['comfortable', 'Comfortable']], (v) => this.change({ density: v as Prefs['density'] }));
     const scaleRow = selectRow('Interface size', [...UI_SCALE_PRESETS.map((s) => [String(s), `${Math.round(s * 100)}%`] as const), ['custom', 'Custom']], (v) => {
@@ -516,12 +538,20 @@ export class SettingsDialog extends Dialog {
     });
     this.syncs.push(paintPolicy, paintList);
     policy.el.querySelector('select')!.addEventListener('change', paintPolicy);
+    this.tourNote.classList.add('fc-tour-note');
+    const tour = buttonRow('The short tour of the agent dock', 'Show agent dock tour again', () => {
+      void showDockTourAgain().then((started) => {
+        if (started) this.close();
+        else setText(this.tourNote, 'The tour starts the next time you open the agent dock.');
+      }).catch((err: unknown) => setText(this.tourNote, err instanceof Error ? err.message : String(err)));
+    });
     return [
       this.grp('Macro settings', this.reg(policy, () => prefs().macroPolicy), policyNote),
       this.grp('Trusted locations', list, path.el, bar),
       this.grp('Python cells', this.panel(pythonPanel())),
       this.grp('External content', this.panel(externalPanel())),
       this.grp('Outside agents', this.panel(agentsPanel())),
+      this.grp('Agent dock', tour.el, this.tourNote),
     ];
   }
 
@@ -538,6 +568,8 @@ export class SettingsDialog extends Dialog {
     for (const s of this.syncs) s();
     this.calcSync?.();
     if (!this.isOpen) this.open();
+    this.expandGears(true);
+    setText(this.tourNote, '');
     const name = section && this.sections.has(section) ? section : this.current || 'General';
     this.showSection(name, null);
     this.scrollToSection(name, 'auto');
@@ -570,9 +602,9 @@ export class SettingsDialog extends Dialog {
     if (sec.classList.contains('is-folded')) this.foldSection(name);
     const top = sec.getBoundingClientRect().top - this.pages.getBoundingClientRect().top + this.pages.scrollTop - 12;
     this.spyMuted = performance.now() + 700;
+    this.aim = true;
     this.pages.scrollTo({ top, behavior });
   }
-
   private foldSection(name: string): void {
     const sec = this.sections.get(name);
     if (!sec) return;

@@ -213,7 +213,12 @@ export class MenuBar {
   private openIndex = -1;
   private returnTo: HTMLElement | null = null;
 
-  constructor(host: HTMLElement, private readonly menus: MenuDef[]) {
+  private altLone = false;
+  private barBack: HTMLElement | null = null;
+  private typed = '';
+  private typedAt = 0;
+
+  constructor(host: HTMLElement, private readonly menus: MenuDef[], private readonly tipsTake: () => boolean = () => false) {
     host.setAttribute('role', 'menubar');
     menus.forEach((m, i) => {
       const b = build('button', 'fc-mb-btn', m.label) as HTMLButtonElement;
@@ -226,13 +231,6 @@ export class MenuBar {
       b.addEventListener('pointerenter', () => {
         if (this.openIndex >= 0 && this.openIndex !== i) this.open(i, false);
       });
-      b.addEventListener('keydown', (e) => {
-        if (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          this.open(i);
-        } else if (e.key === 'ArrowRight') this.buttons[(i + 1) % this.buttons.length].focus();
-        else if (e.key === 'ArrowLeft') this.buttons[(i - 1 + this.buttons.length) % this.buttons.length].focus();
-      });
       this.buttons.push(b);
       host.appendChild(b);
     });
@@ -242,7 +240,12 @@ export class MenuBar {
       if (host.contains(n) || this.popup?.contains(n)) return;
       this.close();
     }, true);
+    document.addEventListener('keyup', (e) => this.altUp(e), true);
+    document.addEventListener('pointerdown', () => { this.altLone = false; }, true);
+    window.addEventListener('blur', () => { this.altLone = false; this.mnemonics(false); });
     document.addEventListener('keydown', (e) => {
+      if (this.openIndex < 0) { this.barKey(e); return; }
+      if (this.menuKey(e)) { e.preventDefault(); e.stopPropagation(); return; }
       if (this.openIndex < 0) return;
       if (e.key === 'Escape') {
         e.preventDefault();
@@ -276,8 +279,97 @@ export class MenuBar {
     });
     document.getElementById('overlay-root')!.appendChild(p.el);
     const r = this.buttons[i].getBoundingClientRect();
-    p.place(r.left, r.bottom + 2, r.left, r.bottom + 2);
+    p.place(r.left, r.bottom + 4, r.left, r.bottom + 4);
     if (focus) p.items()[0]?.focus();
+  }
+
+  private mnemonics(on: boolean): void {
+    document.documentElement.classList.toggle('is-menu-mnemonics', on);
+  }
+
+  private free(): boolean {
+    return !isMac() && !document.documentElement.classList.contains('has-native-menus') && !document.querySelector('.fc-modal:not([hidden])') && !document.activeElement?.closest('.ft-dock, .ft-consent, .ft-tour');
+  }
+
+  private altUp(e: KeyboardEvent): void {
+    if (e.key !== 'Alt') return;
+    this.mnemonics(false);
+    if (!this.altLone) return;
+    this.altLone = false;
+    if (this.openIndex >= 0 || !this.free() || this.tipsTake()) return;
+    e.preventDefault();
+    this.keepBack();
+    this.buttons[0]?.focus();
+  }
+
+  private keepBack(): void {
+    const from = document.activeElement;
+    if (from instanceof HTMLElement && !this.buttons.some((b) => b === from)) this.barBack = from;
+  }
+
+  private openKeyed(i: number): void {
+    this.keepBack();
+    this.open(i);
+    this.returnTo = this.barBack;
+  }
+
+  private barKey(e: KeyboardEvent): void {
+    if (e.key === 'Alt') {
+      if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.shiftKey && this.free()) { this.altLone = true; this.mnemonics(true); }
+      return;
+    }
+    this.altLone = false;
+    if (e.ctrlKey || e.metaKey || e.shiftKey || !this.free()) return;
+    const stop = (): void => { e.preventDefault(); e.stopPropagation(); };
+    const n = this.buttons.length;
+    const at = this.buttons.findIndex((b) => b === document.activeElement);
+    const named = (letter: string): number => this.menus.findIndex((m) => m.label.charAt(0).toLowerCase() === letter);
+    if (at >= 0 && !e.altKey) {
+      const to = e.key === 'ArrowRight' ? at + 1 : e.key === 'ArrowLeft' ? at - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : NaN;
+      if (!Number.isNaN(to)) { stop(); this.buttons[(to + n) % n].focus(); return; }
+      if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key)) { stop(); this.openKeyed(at); return; }
+      if (e.key === 'Escape') {
+        stop();
+        const back = this.barBack;
+        this.barBack = null;
+        if (back?.isConnected && back !== document.body) back.focus({ preventScroll: true });
+        else this.buttons[at].blur();
+        return;
+      }
+      const hit = e.key.length === 1 ? named(e.key.toLowerCase()) : -1;
+      if (hit >= 0) { stop(); this.openKeyed(hit); return; }
+    }
+    if (e.key === 'F10' && !e.altKey && !this.tipsTake()) { stop(); this.openKeyed(0); return; }
+    if (!e.altKey || !/^Key[A-Z]$/.test(e.code)) return;
+    const hit = named(e.code.slice(3).toLowerCase());
+    if (hit >= 0) { stop(); this.openKeyed(hit); }
+  }
+
+  private menuKey(e: KeyboardEvent): boolean {
+    if (e.ctrlKey || e.metaKey || e.altKey) {
+      if (!['Control', 'Meta', 'Alt', 'Shift'].includes(e.key)) this.close();
+      return false;
+    }
+    if (e.key === 'Tab') { this.close(); return true; }
+    const row = document.activeElement as HTMLElement | null;
+    const card = row?.closest<HTMLElement>('.fc-mb-menu') ?? this.popup?.el;
+    if (!card) return false;
+    const rows = [...card.querySelectorAll<HTMLElement>('.fc-mb-item:not(:disabled)')];
+    const at = rows.findIndex((r) => r === row);
+    if (at < 0 && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { rows[e.key === 'ArrowDown' ? 0 : rows.length - 1]?.focus(); return true; }
+    if (e.key === 'Home') { rows[0]?.focus(); return true; }
+    if (e.key === 'End') { rows[rows.length - 1]?.focus(); return true; }
+    if (e.key.length !== 1 || !/\S/.test(e.key) || e.shiftKey) return false;
+    const now = performance.now();
+    const word = now - this.typedAt < 700 ? this.typed + e.key.toLowerCase() : e.key.toLowerCase();
+    this.typed = word;
+    this.typedAt = now;
+    const from = word.length === 1 ? at + 1 : Math.max(0, at);
+    for (let k = 0; k < rows.length; k++) {
+      const r = rows[(from + k) % rows.length];
+      if ((r.querySelector('.fc-mb-label')?.textContent ?? '').trim().toLowerCase().startsWith(word)) { r.focus(); break; }
+    }
+    return true;
   }
 
   close(): void {
