@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.53.1 · 2026-12-23
+
+A small fix release.
+
+Fixed
+
+- Right-clicking the window no longer opens the browser's menu (Back, Refresh, Save as, Print). Text fields and the terminal keep Cut, Copy and Paste, and FormCel's own right-click menus work as before.
+
 ## 0.53.0 · 2026-12-21
 
 A safer start on Windows, one command for agents, and the parts every Form app now shares. The Windows changes were not run on Windows before this release.

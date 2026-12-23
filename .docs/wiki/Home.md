@@ -2,7 +2,7 @@
 
 FormCel is the Form family's spreadsheet app: an open workbook editor with formulas, charts, PivotTables, tables, what-if tools, scripts and macros, in one window with no account. Every calculation rule lives in one Rust engine (`engine/crates/formcel-core`), compiled to WebAssembly for the window and to a Python module for the engine process. A FastAPI engine on 127.0.0.1 saves workbooks to a folder on your computer, reads and writes Excel, OpenDocument and CSV files, runs scripts and serves MCP to outside agents. The window is vanilla TypeScript and Vite, wrapped in a Tauri 2 desktop shell and, since v0.51.0, an Android shell.
 
-**Current version:** v0.53.0 · **Stack:** Rust (engine, WebAssembly and Python builds, Tauri 2 shell), Python and FastAPI (engine process), TypeScript and Vite (window), Kotlin with Chaquopy (Android shell) · **Platforms:** macOS, Windows, Linux, web (browser from source), Android (in testing)
+**Current version:** v0.53.1 · **Stack:** Rust (engine, WebAssembly and Python builds, Tauri 2 shell), Python and FastAPI (engine process), TypeScript and Vite (window), Kotlin with Chaquopy (Android shell) · **Platforms:** macOS, Windows, Linux, web (browser from source), Android (in testing)
 
 ## Status at a glance
 

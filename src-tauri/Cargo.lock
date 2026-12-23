@@ -845,7 +845,7 @@ dependencies = [
 
 [[package]]
 name = "formcel-desktop"
-version = "0.53.0"
+version = "0.53.1"
 dependencies = [
  "fontdb",
  "objc2",
