@@ -15,6 +15,7 @@
   </style>
 </head>
 <body><img src="icons/logo-256.png" width="72" height="72" alt="FormCel"><p id="msg">Starting FormCel</p><div class="bar" role="progressbar" aria-label="Starting FormCel"><div class="fill"></div></div><script>
+document.addEventListener('contextmenu', (e) => e.preventDefault());
 window.formcelSplashDone = function () {
   var fill = document.querySelector('.fill');
   fill.style.transform = getComputedStyle(fill).transform;

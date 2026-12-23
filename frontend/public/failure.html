@@ -70,6 +70,7 @@
   <dl id="facts" hidden><dt id="code-label" hidden>Exit code</dt><dd id="code" hidden></dd><dt id="log-label" hidden>Log</dt><dd id="log" hidden></dd></dl>
   <div class="bar"><button type="button" id="close">Close</button></div>
   <script>
+    document.addEventListener('contextmenu', (e) => e.preventDefault());
     (function () {
       var data = window.__FORMCEL_FAILURE || {};
       var put = function (id, text) {
