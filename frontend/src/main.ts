@@ -1,3 +1,4 @@
+import { hideBrowserMenu } from './ui/browser-menu';
 import { bootScale, syncScale, zoomIn, zoomOut, zoomReset } from './ui/ui-scale';
 import { engine } from './engine';
 import { activateAll } from './extensions/registry';
@@ -12,6 +13,7 @@ import { desktopEntryNotice } from './ui/desktop-entry';
 import { mountAndroid } from './ui/android';
 import { mountDesktopOpen } from './ui/desktop-open';
 
+hideBrowserMenu();
 mountAndroid();
 bootScale();
 void syncScale();
