@@ -89,19 +89,19 @@ export class RibbonHost {
   paste(): void {
     const g = this.grid;
     g.focus();
-    if (g.canPasteSpecial()) {
-      void g.pasteSpecial('all');
-      return;
-    }
+    const own = () => {
+      if (g.canPasteSpecial()) void g.pasteSpecial('all');
+      else this.hooks.say('Press Ctrl+V to paste.');
+    };
     const cb = navigator.clipboard;
-    if (!cb?.readText) { this.hooks.say('Press Ctrl+V to paste.'); return; }
+    if (!cb?.readText) { own(); return; }
     void cb.readText().then((text) => {
       if (!text) return;
       const dt = new DataTransfer();
       dt.setData('text/plain', text);
       g.focus();
       document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
-    }, () => this.hooks.say('Press Ctrl+V to paste.'));
+    }, own);
   }
 
   pasteMenu(): MItem[] {
