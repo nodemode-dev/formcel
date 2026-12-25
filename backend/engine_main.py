@@ -10,6 +10,7 @@ if sys.stderr is None:
 
 import json
 import logging
+import socket
 import threading
 import time
 from pathlib import Path
@@ -18,6 +19,7 @@ import engine_mcp
 import engine_start
 
 PORT_FILE = "engine.port"
+LAST_PORT_FILE = "window.port"
 
 
 def resource_dir() -> str:
@@ -59,7 +61,39 @@ def watch_shell(data) -> None:
     startup.watch(shell, leave)
 
 
-def announce_port(server) -> None:
+def last_port(data: Path, host: str) -> int:
+    try:
+        port = int((data / LAST_PORT_FILE).read_text(encoding="utf-8").strip())
+    except (OSError, ValueError):
+        return 0
+    if not 1024 <= port <= 65535:
+        return 0
+    try:
+        with socket.socket(socket.AF_INET6 if ":" in host else socket.AF_INET, socket.SOCK_STREAM) as probe:
+            if os.name == "posix":
+                probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            probe.bind((host, port))
+    except OSError:
+        return 0
+    return port
+
+
+def fresh_pages(app):
+    async def served(scope, receive, send):
+        async def marked(message):
+            if message["type"] == "http.response.start":
+                headers = list(message.get("headers") or [])
+                page = any(name.lower() == b"content-type" and value.startswith(b"text/html") for name, value in headers)
+                if page and not any(name.lower() == b"cache-control" for name, _ in headers):
+                    message = {**message, "headers": [*headers, (b"cache-control", b"no-cache")]}
+            await send(message)
+
+        await app(scope, receive, marked if scope["type"] == "http" else send)
+
+    return served
+
+
+def announce_port(server, remember: bool) -> None:
     def run() -> None:
         for _ in range(600):
             if server.started and server.servers:
@@ -76,6 +110,8 @@ def announce_port(server) -> None:
         try:
             config.DATA_DIR.mkdir(parents=True, exist_ok=True)
             (config.DATA_DIR / PORT_FILE).write_text(str(port), encoding="utf-8")
+            if remember:
+                (config.DATA_DIR / LAST_PORT_FILE).write_text(str(port), encoding="utf-8")
         except OSError:
             pass
 
@@ -166,9 +202,12 @@ def serve() -> int:
     raw = os.environ.get("FORMCEL_PORT", "8199")
     port = int(raw) if raw.strip() else 8199
     host = os.environ.get("FORMCEL_HOST", "127.0.0.1")
-    server = uvicorn.Server(uvicorn.Config(app, host=host, port=port, log_level="info", timeout_graceful_shutdown=1))
+    any_port = port == 0
+    if any_port:
+        port = last_port(data, host)
+    server = uvicorn.Server(uvicorn.Config(fresh_pages(app), host=host, port=port, log_level="info", timeout_graceful_shutdown=1))
     runtime.start_logging(data)
-    announce_port(server)
+    announce_port(server, any_port)
     from app import window_key
 
     if window_key.stdout_mode():
