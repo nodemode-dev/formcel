@@ -135,18 +135,26 @@ pub fn sync<R: Runtime>(app: &AppHandle<R>, spec: &Spec) -> Outcome {
     outcome
 }
 
-fn remove_files(spec: &Spec) {
+fn delete(file: PathBuf) -> std::io::Result<()> {
+    match std::fs::remove_file(&file) {
+        Err(e) if file.symlink_metadata().is_ok() => Err(e),
+        _ => Ok(()),
+    }
+}
+
+fn remove_files(spec: &Spec) -> std::io::Result<()> {
     if let Some(file) = entry_file(spec) {
-        let _ = std::fs::remove_file(file);
+        delete(file)?;
     }
     if let Some(icons) = data_home().map(|d| d.join("icons").join("hicolor")) {
         if let Ok(sizes) = std::fs::read_dir(icons) {
             for size in sizes.flatten() {
-                let _ = std::fs::remove_file(size.path().join("apps").join(format!("{}.png", spec.id)));
+                delete(size.path().join("apps").join(format!("{}.png", spec.id)))?;
             }
         }
     }
     refresh_menus();
+    Ok(())
 }
 
 pub fn status<R: Runtime>(app: &AppHandle<R>, state: &State<'_, DesktopEntry>, spec: &Spec) -> Status {
@@ -169,8 +177,8 @@ pub fn set_enabled<R: Runtime>(app: &AppHandle<R>, spec: &Spec, on: bool) -> Res
         if let Some(dir) = off.parent() {
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         }
+        remove_files(spec).map_err(|e| e.to_string())?;
         std::fs::write(&off, b"").map_err(|e| e.to_string())?;
-        remove_files(spec);
         Ok(Outcome::Off)
     }
 }
