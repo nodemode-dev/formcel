@@ -271,6 +271,7 @@ export class App {
   private readonly fnTools: Functions;
   private readonly namedFns: NamedFunctions;
   private nameNoteMap = new Map<string, string>();
+  private watches: [number, number, number][] = [];
   private open: Opened | null = null;
   private pending = new Map<number, Map<string, [number, number, string]>>();
   private stale = '';
@@ -592,6 +593,7 @@ export class App {
       book: () => this.open?.book ?? null,
       sheets: () => this.open?.sheets ?? [],
       save: (w) => {
+        this.watches = w;
         const id = this.open?.id;
         if (id) void api('PUT', `/api/workbooks/${id}/watches`, { watches: w }).catch(() => this.status('Could not save the watch list', true));
       },
@@ -2570,7 +2572,8 @@ export class App {
     document.title = `${doc.title} · FormCel`;
     this.renderTabs();
     await this.charts.layer.open();
-    this.audit.load((doc.watches ?? []) as [number, number, number][]);
+    this.watches = (doc.watches ?? []) as [number, number, number][];
+    this.audit.load(this.watches);
     this.tools.resetTemp();
     await this.calc.load(book, calcDoc);
     this.showSheet(0);
@@ -4036,8 +4039,44 @@ export class App {
     this.grid.recorder?.({ k: 'sheetop', op: 'rename', sheet: i, name: o.sheets[i], to: name });
     o.sheets[i] = name;
     if (t) t.textContent = name;
-    void engine().renameSheet(o.book, i, name).then(() => this.refreshNames());
-    void api('PATCH', `/api/workbooks/${o.id}/sheets/${i}`, { name }).catch(() => this.status('Name not saved', true));
+    this.sendRename(i, name);
+  }
+
+  private sendRename(i: number, name: string): void {
+    const o = this.open;
+    if (!o) return;
+    this.flush();
+    this.status('Saving');
+    const renamed = engine().renameSheet(o.book, i, name);
+    this.saving = this.saving.then(async () => {
+      try {
+        await renamed;
+        await this.send(o.id, 'PATCH', `/api/workbooks/${o.id}/sheets/${i}`, { name });
+        if (!this.pending.size) this.status('Saved');
+      } catch {
+        this.status('Name not saved', true);
+      }
+    });
+    void renamed.then(async () => {
+      await this.refreshNames();
+      await this.grid.reloadLists();
+      await this.reloadLists();
+    });
+  }
+
+  private async reloadLists(place?: (sheet: number) => number | null): Promise<void> {
+    const o = this.open;
+    if (!o) return;
+    this.pivotLines = await engine().pivots(o.book);
+    if (place) {
+      this.pivotPanel?.hide();
+      this.watches = this.watches.flatMap(([s, r, c]): [number, number, number][] => {
+        const n = place(s);
+        return n === null ? [] : [[n, r, c]];
+      });
+      this.audit.load(this.watches);
+    }
+    await this.whatIf.sync();
   }
 
   private renameTab(i: number): void {
@@ -4059,8 +4098,7 @@ export class App {
         this.grid.recorder?.({ k: 'sheetop', op: 'rename', sheet: i, name: before, to: name });
         o.sheets[i] = name;
         t.textContent = name;
-        void engine().renameSheet(o.book, i, name).then(() => this.refreshNames());
-        void api('PATCH', `/api/workbooks/${o.id}/sheets/${i}`, { name }).catch(() => this.status('Name not saved', true));
+        this.sendRename(i, name);
       }
       this.grid.focus();
     };
@@ -4083,6 +4121,9 @@ export class App {
     o.sheets.splice(to, 0, o.sheets.splice(from, 1)[0]);
     o.views.splice(to, 0, o.views.splice(from, 1)[0]);
     o.pages.splice(to, 0, o.pages.splice(from, 1)[0]);
+    const order = o.sheets.map((_, n) => n);
+    order.splice(to, 0, order.splice(from, 1)[0]);
+    await this.reloadLists((s) => order.indexOf(s));
     this.grouped.clear();
     await this.charts.layer.open();
     this.renderTabs();
@@ -4155,6 +4196,7 @@ export class App {
     o.sheets.splice(i, 1);
     o.views.splice(i, 1);
     o.pages.splice(i, 1);
+    await this.reloadLists((s) => (s === i ? null : s > i ? s - 1 : s));
     this.grouped.clear();
     await this.charts.layer.open();
     this.renderTabs();

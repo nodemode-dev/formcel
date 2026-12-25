@@ -988,14 +988,14 @@ class Store:
                 b.engine.delete_sheet(sheet)
                 del b.views[sheet]
                 del b.objects[sheet]
-                cb.remap_sheets(b.collab, lambda s: None if s == sheet else s - 1 if s > sheet else s)
+                self._remap_sheets(b, lambda s: None if s == sheet else s - 1 if s > sheet else s)
             elif op == "move" and to is not None:
                 b.engine.move_sheet(sheet, to)
                 b.views.insert(to, b.views.pop(sheet))
                 b.objects.insert(to, b.objects.pop(sheet))
                 order = list(range(len(b.views)))
                 order.insert(to, order.pop(sheet))
-                cb.remap_sheets(b.collab, lambda s: order.index(s) if s in order else s)
+                self._remap_sheets(b, lambda s: order.index(s) if s in order else s)
             elif op == "update":
                 if name:
                     b.engine.rename_sheet(sheet, name.strip()[:31])
@@ -1004,6 +1004,22 @@ class Store:
             b.modified = now()
             self._write(b)
             return {"sheets": b.sheet_names(), "views": b.views}
+
+    @staticmethod
+    def _remap_sheets(b, place) -> None:
+        cb.remap_sheets(b.collab, place)
+        b.watches = [[n, w[1], w[2]] for w in b.watches if (n := place(w[0])) is not None]
+        lines = []
+        for line in b.whatif:
+            parts = line.split("\t")
+            at = {"dt": 1, "sc": 3, "sv": 1}.get(parts[0])
+            if at is not None and at < len(parts) and parts[at].isdigit():
+                n = place(int(parts[at]))
+                if n is None:
+                    continue
+                parts[at] = str(n)
+            lines.append("\t".join(parts))
+        b.whatif = lines
 
     @staticmethod
     def _free_name(taken: list[str], want: str) -> str:

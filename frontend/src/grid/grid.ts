@@ -1054,6 +1054,10 @@ export class Grid {
     await this.applyEffect(e);
   }
 
+  async reloadLists(): Promise<void> {
+    await Promise.all([this.loadRules(), this.loadValid(), this.loadTables()]);
+  }
+
   async syncTables(): Promise<void> {
     await this.loadTables();
     this.events.onTables(await this.engine.tables(this.book));
