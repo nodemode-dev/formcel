@@ -10,10 +10,13 @@ use std::time::Duration;
 use tauri::{Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 use engine_start::{Failure, Heard, Tail};
+use engine_watch::Seen;
 
+mod ask;
 #[cfg(target_os = "linux")]
 mod desktop_entry;
 mod engine_start;
+mod engine_watch;
 mod open_files;
 mod packaged;
 mod reveal;
@@ -177,6 +180,16 @@ fn kill_engine(app: &tauri::AppHandle) {
     }
 }
 
+fn engine_seen(app: &tauri::AppHandle) -> Seen {
+    let Some(engine) = app.try_state::<Engine>() else { return Seen::Stopped };
+    let Ok(mut slot) = engine.0.lock() else { return Seen::Stopped };
+    match slot.as_mut().map(|child| child.try_wait()) {
+        Some(Ok(None)) => Seen::Running,
+        Some(Ok(Some(status))) => Seen::Ended(status.code()),
+        _ => Seen::Stopped,
+    }
+}
+
 fn engine_exit_code(app: &tauri::AppHandle) -> Option<i32> {
     let engine = app.try_state::<Engine>()?;
     let mut waited = Duration::ZERO;
@@ -334,6 +347,7 @@ fn main() {
                 let failure = match engine_start::heard(&rx) {
                     Ok((port, key)) => {
                         if open_main(&handle, port, Some(key)) {
+                            engine_watch::start(handle, engine_seen);
                             return;
                         }
                         Failure::Window
