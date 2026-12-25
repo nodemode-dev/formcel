@@ -1,9 +1,12 @@
 import asyncio
 import os
+import queue
 import shutil
+import sys
 import threading
 import uuid
 from collections import deque
+from pathlib import Path
 
 from .. import config
 
@@ -38,6 +41,7 @@ class Session:
         self.argv = argv
         self.env = env
         self.on_close: list = []
+        self.inbox: queue.SimpleQueue | None = None
 
     def describe(self) -> dict:
         return {"id": self.id, "title": self.title, "cwd": self.cwd, "alive": self.alive, "kind": self.kind}
@@ -83,19 +87,31 @@ def engine_port() -> str:
     return os.environ.get("FORMCEL_PORT") or str(config.PORT)
 
 
+def work_dir() -> str:
+    return str(Path.home() if getattr(sys, "frozen", False) else config.REPO_DIR)
+
+
 def base_env() -> dict:
     env = dict(os.environ)
     env["TERM"] = "xterm-256color"
     env["COLORTERM"] = "truecolor"
     env["FORMCEL_TERMINAL"] = "1"
     env["FORMCEL_ENGINE_URL"] = f"http://127.0.0.1:{engine_port()}"
-    env["PATH"] = str(config.REPO_DIR) + os.pathsep + env.get("PATH", "")
+    if not getattr(sys, "frozen", False):
+        env["PATH"] = str(config.REPO_DIR) + os.pathsep + env.get("PATH", "")
+    else:
+        for key in ("LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH"):
+            original = env.get(key + "_ORIG")
+            if original is None:
+                env.pop(key, None)
+            else:
+                env[key] = original
     return env
 
 
 def _deliver(session: Session, text: str | None) -> None:
     for q in list(session.subscribers):
-        if q.qsize() < 4000:
+        if text is None or q.qsize() < 4000:
             q.put_nowait(text)
 
 
@@ -132,7 +148,7 @@ def _spawn(cwd: str, cols: int, rows: int, argv: list[str] | None = None, env: d
 
 def open_session(cwd: str | None = None, cols: int = 100, rows: int = 30, title: str | None = None,
                  argv: list[str] | None = None, env: dict | None = None, kind: str = "shell", banner: str = "") -> Session:
-    where = cwd or str(config.REPO_DIR)
+    where = cwd or work_dir()
     if not os.path.isdir(where):
         raise FileNotFoundError(f"There is no folder {where}.")
     sid = uuid.uuid4().hex[:12]
@@ -151,16 +167,17 @@ def open_session(cwd: str | None = None, cols: int = 100, rows: int = 30, title:
 
 def restart(sid: str) -> Session:
     session = get(sid)
-    if session.kind not in ("shell", "claude", "codex", "cursor", "antigravity", "grok"):
+    if session.kind not in ("shell", "claude", "codex", "cursor", "antigravity", "grok", "opencode", "ollama"):
         raise ValueError("The Claude terminal has no shell to restart.")
     old = session.proc
     session.gen += 1
     gen = session.gen
+    _stop_feeding(session)
     try:
         old.terminate(force=True)
     except Exception:
         pass
-    where = session.cwd if os.path.isdir(session.cwd) else str(config.REPO_DIR)
+    where = session.cwd if os.path.isdir(session.cwd) else work_dir()
     proc = _spawn(where, session.cols, session.rows, session.argv, session.env)
     with session.lock:
         session.chunks.clear()
@@ -176,7 +193,7 @@ def agent_session() -> Session:
     session = next((s for s in SESSIONS.values() if s.kind == "agent"), None)
     if session is None:
         sid = uuid.uuid4().hex[:12]
-        session = Session(sid, "Claude", str(config.REPO_DIR), None)
+        session = Session(sid, "Claude", work_dir(), None)
         session.kind = "agent"
         SESSIONS[sid] = session
     return session
@@ -189,10 +206,30 @@ def agent_write(text: str) -> None:
     _send(session, text)
 
 
+def _feed(proc, inbox: queue.SimpleQueue) -> None:
+    while (data := inbox.get()) is not None:
+        try:
+            proc.write(data)
+        except (EOFError, OSError):
+            pass
+
+
+def _stop_feeding(session: Session) -> None:
+    with session.lock:
+        inbox, session.inbox = session.inbox, None
+    if inbox is not None:
+        inbox.put(None)
+
+
 def write(sid: str, data: str) -> None:
     session = get(sid)
-    if session.proc is not None and session.alive:
-        session.proc.write(data)
+    if session.proc is None or not session.alive:
+        return
+    with session.lock:
+        if session.inbox is None:
+            session.inbox = queue.SimpleQueue()
+            threading.Thread(target=_feed, args=(session.proc, session.inbox), name=f"pty-in-{sid}", daemon=True).start()
+        session.inbox.put(data)
 
 
 def resize(sid: str, cols: int, rows: int) -> None:
@@ -212,6 +249,7 @@ def close(sid: str) -> None:
     for done in session.on_close:
         done()
     session.gen += 1
+    _stop_feeding(session)
     if session.proc is not None:
         try:
             session.proc.terminate(force=True)
