@@ -18,7 +18,7 @@ export function accelerator(combo: string | undefined): string | null {
 }
 
 type Api = typeof import('@tauri-apps/api/menu');
-type Live = { id: string; item: { setEnabled(on: boolean): Promise<void>; setChecked?(on: boolean): Promise<void> } };
+type Live = { id: string; enabled?: boolean; checked?: boolean; item: { setEnabled(on: boolean): Promise<void>; setChecked?(on: boolean): Promise<void> } };
 
 const TEXT_EDITS: Record<string, string> = { 'edit.undo': 'undo', 'edit.redo': 'redo', 'edit.cut': 'cut', 'edit.copy': 'copy', 'edit.paste': 'paste', 'edit.select-all': 'select-all' };
 const NOT_TEXT = new Set(['button', 'checkbox', 'radio', 'range', 'color', 'file', 'submit', 'reset', 'image']);
@@ -66,6 +66,7 @@ export class NativeMenus {
           text: r.label,
           enabled: this.enabled(r.id),
           action: () => {
+            for (const live of this.items) if (live.id === r.id) delete live.checked;
             const edit = TEXT_EDITS[r.id];
             if (edit && textFieldFocused()) {
               void import('@tauri-apps/api/core')
@@ -134,10 +135,18 @@ export class NativeMenus {
     if (this.stateTimer) return;
     this.stateTimer = window.setTimeout(() => {
       this.stateTimer = 0;
-      for (const { id, item } of this.items) {
+      for (const live of this.items) {
+        const { id, item } = live;
         const r = resolve(id);
-        void item.setEnabled(this.enabled(id)).catch(() => undefined);
-        if (r.checked !== null && item.setChecked) void item.setChecked(r.checked).catch(() => undefined);
+        const enabled = this.enabled(id);
+        if (live.enabled !== enabled) {
+          live.enabled = enabled;
+          void item.setEnabled(enabled).catch(() => { delete live.enabled; });
+        }
+        if (r.checked !== null && item.setChecked && live.checked !== r.checked) {
+          live.checked = r.checked;
+          void item.setChecked(r.checked).catch(() => { delete live.checked; });
+        }
       }
     }, 150);
   }
