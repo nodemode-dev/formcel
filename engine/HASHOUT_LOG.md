@@ -5,6 +5,10 @@ Living log of comment content and rationale for the Rust engine. Source stays ne
 Current build version: v0.17.0
 Last updated: 2026-10-21 · number format codes, TEXT
 
+### Review fixes · v0.53.2 (2026-12-25)
+- refers-to: src/lib.rs, wire.rs, sort.rs, datatools.rs, fmtcode.rs, numfmt.rs
+- Renaming a sheet clears undo and redo. In comma-decimal locales a value that cannot be written readably is saved as the plain number. Sheet links keep the old name after a rename. A formula in a Text cell still cannot be told from text in the saved form.
+
 ### Review fixes, second pass · v0.41.1 (2026-11-13)
 - refers-to: src/lib.rs, eval.rs, eval/fx_math.rs, eval/fx_fin.rs, fx_eng.rs, fmtcode.rs, formula.rs, filter.rs, datatools.rs, datatools/pastex.rs, cf.rs, sort.rs, valid.rs, table.rs, whatif.rs; crates/formcel-py/pyproject.toml
 - kind: rationale, removed-code

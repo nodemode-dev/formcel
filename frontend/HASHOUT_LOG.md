@@ -2,7 +2,12 @@
 
 Living log of comment content and rationale for the window. Source stays comment-free; it lives here.
 
-Current build version: v0.53.1
+Current build version: v0.53.2
+v0.53.2 (2026-12-25) · review fixes:
+- dock/ · version 2.3.2, made here from 2.3.1; FormVis still has to take it. Five apps already carry 2.4.0, so one version on top of 2.4.0 is still to be decided. The 1 s wait before an answer also applies when the consent dialog first opens.
+- ui/outside-agents.ts · still cannot tell whether its reply over `/api/live` arrived.
+- grid/grid.ts :: `pasteSpecial`, `fill` · formats go before content; removed the early `if (g.canPasteSpecial()) pasteSpecial` shortcut.
+- app.ts · change requests are kept in order and retried; unsent ones live in memory only, and sheet add, move and delete are not queued. The desktop shell has no close handler that waits for a save.
 v0.53.1 (2026-12-23) · right-click no longer opens the browser's menu:
 - ui/browser-menu.ts (new, the family's shared file, never edited here) :: `hideBrowserMenu`, `keepsBrowserMenu`; main.ts; public/splash.html and public/failure.html (one line each, they load no module) · the window is a web page, so a right-click where FormCel has no menu of its own opened the web view's (Back, Refresh, Save as, Print). One listener on `document`, in the bubble phase, hides it, so the grid, the sheet tabs, the ribbon, the quick access toolbar and the status bar open their own menus first, as before. The menu stays only where text is typed. `closest("input")` alone would also keep it on sliders, checkboxes and colour swatches, so those types are left out by name. The terminal keeps it because xterm moves its text box under the pointer, and the menu there is Cut, Copy and Paste. Android is skipped: a long press there selects text and no browser menu exists.
 v0.53.0 (2026-12-21) · the family pass:
