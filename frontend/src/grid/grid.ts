@@ -2990,7 +2990,6 @@ export class Grid {
     }
     this.fillShift = false;
     const fmts = await this.formatsOf(s);
-    if (edits.length) await this.commitEdits(await this.engine.apply(this.book, edits, this.sheet));
     if (pairs.length <= 100000) {
       const items: FormatItem[] = pairs.map(([tr, tc, sr, sc]) => {
         const [st, code] = fmts.get(KEY(sr - s.r0, sc - s.c0)) ?? ['', ''];
@@ -2998,6 +2997,7 @@ export class Grid {
       });
       await this.applyEffect(await this.engine.putFormats(this.book, this.sheet, items));
     }
+    if (edits.length) await this.commitEdits(await this.engine.apply(this.book, edits, this.sheet));
     await this.engine.undoGroup(this.book, mark);
     this.select(Math.min(s.r0, target.r0), Math.min(s.c0, target.c0), Math.max(s.r1, target.r1), Math.max(s.c1, target.c1), false);
   }
@@ -3652,6 +3652,17 @@ export class Grid {
     const formats = kind === 'all' || kind === 'formats' || kind === 'no-borders';
     const codes = formats || kind === 'values-formats' || kind === 'formulas-formats';
     const mark = await this.engine.undoMark(this.book);
+    if (codes) {
+      const items: FormatItem[] = [];
+      for (let i = 0; i < rows && top + i < MAX_ROWS; i++) {
+        for (let j = 0; j < cols && left + j < MAX_COLS; j++) {
+          const [st, code] = src.items.get(from(i, j)) ?? ['', ''];
+          const style = !formats ? KEEP : kind === 'no-borders' ? st.split(';').filter((t) => !/^b[trbl]:/.test(t)).join(';') : st;
+          items.push([top + i, left + j, style, code]);
+        }
+      }
+      await this.applyEffect(await this.engine.putFormats(this.book, this.sheet, items));
+    }
     if (content) {
       const edits: [number, number, string][] = [];
       const moves: [string, number, number][] = [];
@@ -3681,17 +3692,6 @@ export class Grid {
           }
         }
       }
-    }
-    if (codes) {
-      const items: FormatItem[] = [];
-      for (let i = 0; i < rows && top + i < MAX_ROWS; i++) {
-        for (let j = 0; j < cols && left + j < MAX_COLS; j++) {
-          const [st, code] = src.items.get(from(i, j)) ?? ['', ''];
-          const style = !formats ? KEEP : kind === 'no-borders' ? st.split(';').filter((t) => !/^b[trbl]:/.test(t)).join(';') : st;
-          items.push([top + i, left + j, style, code]);
-        }
-      }
-      await this.applyEffect(await this.engine.putFormats(this.book, this.sheet, items));
     }
     if (kind === 'widths') {
       src.widths.forEach((px, j) => {
