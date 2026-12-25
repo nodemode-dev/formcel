@@ -210,7 +210,7 @@ def _feed(proc, inbox: queue.SimpleQueue) -> None:
     while (data := inbox.get()) is not None:
         try:
             proc.write(data)
-        except (EOFError, OSError):
+        except Exception:
             pass
 
 
