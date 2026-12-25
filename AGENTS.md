@@ -23,4 +23,4 @@ Read `CLAUDE.md` and `.agents/skills/formcel-harness/SKILL.md` first; its `termi
 - No blur, sharpen or glow image functions driven by cells.
 - Ribbon groups collapse whole; never move part of a group into an overflow pane.
 
-Commits are authored as `nodemode-ai <mackin@nodemode.ai>` with no attribution lines, as `CLAUDE.md` says.
+Commits of nodemode-ai's own work are authored as `nodemode-ai <mackin@nodemode.ai>`. Working for a contributor, commit under the contributor's own name and GitHub email instead, and never re-author, re-sign, squash or rebase anyone else's commits. No commit has an attribution line, as `CLAUDE.md` says.

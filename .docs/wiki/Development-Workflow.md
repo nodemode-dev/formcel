@@ -10,7 +10,7 @@ How changes to FormCel are made, checked and merged. The branch model and tags a
 - **No flashes.** No DOM re-renders or layout jumps in the window; every z-index is a token from `frontend/src/styles/z-layers.css`.
 - **No emoji, no icon libraries, no em dash in markdown.** Icons are inline `currentColor` SVG. The sparkle icon is banned app-wide; CI checks it.
 - **Versions with dots.** `v0.52.1` in tags, file names and prose. The version sites are on [[Releasing]].
-- **Commits.** Conventional Commits (`feat`, `fix`, `docs`, `chore`, `style`), the version in the summary where there is one, by `nodemode-ai <mackin@nodemode.ai>`. The last commit of a release is `chore(release): X.Y.Z`.
+- **Commits.** Conventional Commits (`feat`, `fix`, `docs`, `chore`, `style`), the version in the summary where there is one. nodemode-ai's own work is committed as `nodemode-ai <mackin@nodemode.ai>`; a contributor, and any chat or agent working for one, commits under the contributor's own name and GitHub email, and nobody else's commits are re-authored, re-signed, squashed or rebased. The last commit of a release is `chore(release): X.Y.Z`.
 - **Calculation rules** go in `engine/crates/formcel-core` only ([[Calculation-Engine]]).
 - **Agent kit.** Edit only `.claude/skills`; run `./formcel agents sync` after changing skills, MCP tools or the dock, so `.agents/skills` and `agents/manifest.json` follow.
 - **Tests.** Tests live in `backend/tests/` and `frontend/tests/window/` and run in CI. Write only tests the family test plan names; do not add others.
