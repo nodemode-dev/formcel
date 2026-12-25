@@ -105,7 +105,7 @@ export class NativeMenus {
           ...(getCommand('app.settings') ? [await make({ cmd: 'app.settings', label: 'Preferences...', keys: 'Mod+,' })] : []),
           await api.PredefinedMenuItem.new({ item: 'Separator' }),
           await api.PredefinedMenuItem.new({ item: 'Hide' }),
-          await api.PredefinedMenuItem.new({ item: 'Quit' }),
+          await api.MenuItem.new({ id: 'app-quit', text: 'Quit FormCel', accelerator: 'CmdOrCtrl+Q' }),
         ] as never[],
       }));
       for (const def of this.menus()) {
