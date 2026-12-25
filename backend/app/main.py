@@ -46,9 +46,15 @@ async def lifespan(_: FastAPI):
 
 STRUCTURE = {
     "POST": r"(?:shift|sheets|sheets/[^/]+/(?:move|copy))",
-    "PUT": r"(?:merges|tables|names|names/tool|filter|rules|validations)",
+    "PUT": r"(?:merges|tables|names|names/tool|filter|rules|validations|pivots|model|whatif|look|locale)",
     "DELETE": r"sheets/[^/]+",
     "PATCH": r"",
+}
+V1 = {
+    "POST": r"(?:sheets|sheets/[^/]+/copy)",
+    "PUT": r"sheets/[^/]+/(?:position|formats)",
+    "DELETE": r"sheets/[^/]+",
+    "PATCH": r"sheets/[^/]+",
 }
 
 
@@ -57,8 +63,9 @@ class TellOtherWindows:
         self.app = app
 
     async def __call__(self, scope, receive, send):
-        tail = STRUCTURE.get(scope.get("method", "")) if scope["type"] == "http" else None
-        hit = None if tail is None else re.fullmatch(r"/api/workbooks/([^/]+)" + (f"/{tail}" if tail else ""), scope["path"])
+        v1 = scope["type"] == "http" and scope["path"].startswith("/api/v1/")
+        tail = (V1 if v1 else STRUCTURE).get(scope.get("method", "")) if scope["type"] == "http" else None
+        hit = None if tail is None else re.fullmatch(("/api/v1" if v1 else "/api") + r"/workbooks/([^/]+)" + (f"/{tail}" if tail else ""), scope["path"])
         if not hit:
             return await self.app(scope, receive, send)
 

@@ -258,10 +258,15 @@ def edit_cells(wid: str, body: EditIn, request: Request, why: str = "") -> dict:
         raise HTTPException(422, f"Those cells could not be saved: {e}")
 
 
+def told(request: Request, wid: str, what: str, out: dict, **data) -> dict:
+    store().hub.publish(wid, {"type": "patch", "what": what, **data}, request.headers.get("x-formcel-client"))
+    return out
+
+
 @router.post("/workbooks/{wid}/sheets", status_code=201)
-def add_sheet(wid: str, body: SheetIn) -> dict:
+def add_sheet(wid: str, body: SheetIn, request: Request) -> dict:
     try:
-        return store().add_sheet(wid, body.name)
+        return store().add_sheet(wid, body.name, request.headers.get("x-formcel-op"))
     except (KeyError, FileNotFoundError):
         raise missing(wid)
 
@@ -269,7 +274,7 @@ def add_sheet(wid: str, body: SheetIn) -> dict:
 @router.post("/workbooks/{wid}/shift")
 def shift_cells(wid: str, body: ShiftIn, request: Request) -> dict:
     try:
-        return store().shift(wid, body.sheet, body.rows, body.at, body.n, body.insert, unquote(request.headers.get("x-formcel-user", "")).strip()[:60])
+        return store().shift(wid, body.sheet, body.rows, body.at, body.n, body.insert, unquote(request.headers.get("x-formcel-user", "")).strip()[:60], request.headers.get("x-formcel-op"))
     except (KeyError, FileNotFoundError):
         raise missing(wid)
     except ValueError as e:
@@ -277,9 +282,9 @@ def shift_cells(wid: str, body: ShiftIn, request: Request) -> dict:
 
 
 @router.post("/workbooks/{wid}/formats")
-def set_formats(wid: str, body: EditIn) -> dict:
+def set_formats(wid: str, body: EditIn, request: Request) -> dict:
     try:
-        return store().set_formats(wid, body.sheet, body.cells)
+        return told(request, wid, "formats", store().set_formats(wid, body.sheet, body.cells), sheet=body.sheet, cells=body.cells)
     except (KeyError, FileNotFoundError):
         raise missing(wid)
     except (IndexError, ValueError) as e:
@@ -287,9 +292,9 @@ def set_formats(wid: str, body: EditIn) -> dict:
 
 
 @router.post("/workbooks/{wid}/styles")
-def set_styles(wid: str, body: EditIn) -> dict:
+def set_styles(wid: str, body: EditIn, request: Request) -> dict:
     try:
-        return store().set_formats(wid, body.sheet, body.cells, styles=True)
+        return told(request, wid, "styles", store().set_formats(wid, body.sheet, body.cells, styles=True), sheet=body.sheet, cells=body.cells)
     except (KeyError, FileNotFoundError):
         raise missing(wid)
     except (IndexError, ValueError) as e:
@@ -317,9 +322,9 @@ def set_look(wid: str, body: LookIn) -> dict:
 
 
 @router.post("/workbooks/{wid}/links")
-def set_links(wid: str, body: EditIn) -> dict:
+def set_links(wid: str, body: EditIn, request: Request) -> dict:
     try:
-        return store().set_links(wid, body.sheet, body.cells)
+        return told(request, wid, "links", store().set_links(wid, body.sheet, body.cells), sheet=body.sheet, cells=body.cells)
     except (KeyError, FileNotFoundError):
         raise missing(wid)
     except (IndexError, ValueError) as e:
@@ -335,9 +340,9 @@ class RecordsIn(BaseModel):
 
 
 @router.post("/workbooks/{wid}/cellchips")
-def set_chips(wid: str, body: ChipsIn) -> dict:
+def set_chips(wid: str, body: ChipsIn, request: Request) -> dict:
     try:
-        return store().set_chips(wid, body.sheet, body.cells, body.records)
+        return told(request, wid, "chips", store().set_chips(wid, body.sheet, body.cells, body.records), sheet=body.sheet, cells=body.cells, records=body.records)
     except (KeyError, FileNotFoundError):
         raise missing(wid)
     except (IndexError, ValueError) as e:
@@ -345,9 +350,9 @@ def set_chips(wid: str, body: ChipsIn) -> dict:
 
 
 @router.post("/workbooks/{wid}/records")
-def set_records(wid: str, body: RecordsIn) -> dict:
+def set_records(wid: str, body: RecordsIn, request: Request) -> dict:
     try:
-        return store().set_records(wid, body.records)
+        return told(request, wid, "records", store().set_records(wid, body.records), records=body.records)
     except (KeyError, FileNotFoundError):
         raise missing(wid)
     except ValueError as e:
@@ -455,9 +460,9 @@ def get_objects(wid: str) -> dict:
 
 
 @router.put("/workbooks/{wid}/objects")
-def set_objects(wid: str, body: ObjectsIn) -> dict:
+def set_objects(wid: str, body: ObjectsIn, request: Request) -> dict:
     try:
-        return store().set_objects(wid, body.sheet, body.objects)
+        return told(request, wid, "objects", store().set_objects(wid, body.sheet, body.objects))
     except (KeyError, FileNotFoundError):
         raise missing(wid)
     except IndexError as e:
@@ -561,9 +566,12 @@ class SheetCopyIn(BaseModel):
 
 
 @router.post("/workbooks/{wid}/sheets/{sheet}/copy")
-def copy_sheet(wid: str, sheet: int, body: SheetCopyIn) -> dict:
+def copy_sheet(wid: str, sheet: int, body: SheetCopyIn, request: Request) -> dict:
     try:
-        return store().copy_sheet(wid, sheet, body.dest, body.name, body.to)
+        out = store().copy_sheet(wid, sheet, body.dest, body.name, body.to)
+        if body.dest and body.dest != wid:
+            store().hub.publish(body.dest, {"type": "reload"}, request.headers.get("x-formcel-client"))
+        return out
     except (KeyError, FileNotFoundError):
         raise missing(wid)
     except (ValueError, IndexError) as e:
@@ -571,13 +579,13 @@ def copy_sheet(wid: str, sheet: int, body: SheetCopyIn) -> dict:
 
 
 @router.post("/workbooks/{wid}/sheets/{sheet}/move")
-def move_sheet(wid: str, sheet: int, body: SheetMoveIn) -> dict:
-    return sheet_call(wid, "move", sheet, to=body.to)
+def move_sheet(wid: str, sheet: int, body: SheetMoveIn, request: Request) -> dict:
+    return sheet_call(wid, "move", sheet, to=body.to, once=request.headers.get("x-formcel-op"))
 
 
 @router.delete("/workbooks/{wid}/sheets/{sheet}")
-def delete_sheet(wid: str, sheet: int) -> dict:
-    return sheet_call(wid, "delete", sheet)
+def delete_sheet(wid: str, sheet: int, request: Request) -> dict:
+    return sheet_call(wid, "delete", sheet, once=request.headers.get("x-formcel-op"))
 
 
 @router.patch("/workbooks/{wid}")

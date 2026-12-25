@@ -12,6 +12,7 @@ export interface Host {
   open(): { id: string; book: number; sheets: string[] } | null;
   status(text: string, error?: boolean): void;
   reload(): void;
+  patched(event: Record<string, unknown>): void;
 }
 
 interface Note { text: string; author: string; time: string }
@@ -345,6 +346,8 @@ export class Collab {
       void this.loadShares();
     } else if (type === 'reload') {
       this.host.reload();
+    } else if (type === 'patch') {
+      this.host.patched(ev);
     }
   }
 

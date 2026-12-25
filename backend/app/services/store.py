@@ -959,19 +959,30 @@ class Store:
                 self._write(b)
         self.hub.publish(wid, {"type": "access"}, None)
 
-    def add_sheet(self, wid: str, name: str) -> dict:
+    @staticmethod
+    def _done(b: Book, once: str | None) -> None:
+        if once:
+            b.collab["ops"] = [*b.collab["ops"], once[:64]][-500:]
+
+    def add_sheet(self, wid: str, name: str, once: str | None = None) -> dict:
         b = self._load(wid)
         with b.lock:
+            if once and once[:64] in b.collab["ops"]:
+                return {"index": b.sheet_names().index(name[:31]) if name[:31] in b.sheet_names() else 0, "sheets": b.sheet_names()}
             idx = b.engine.add_sheet(name[:31])
+            self._done(b, once)
             b.modified = now()
             self._write(b)
             gastriggers.on_change(wid, "INSERT_GRID")
             return {"index": idx, "sheets": b.sheet_names()}
 
-    def shift(self, wid: str, sheet: int, rows: bool, at: int, n: int, insert: bool, user: str = "") -> dict:
+    def shift(self, wid: str, sheet: int, rows: bool, at: int, n: int, insert: bool, user: str = "", once: str | None = None) -> dict:
         b = self._load(wid)
         with b.lock:
+            if once and once[:64] in b.collab["ops"]:
+                return {"id": b.id, "modified": b.modified}
             b.engine.shift(sheet, rows, at, n, insert)
+            self._done(b, once)
             cb.shift_keys(b.collab, sheet, rows, at, n if insert else -n)
             cb.log_shift(b.collab, user, sheet, b.sheet_names()[sheet], rows, at, n, insert)
             b.modified = now()
@@ -979,11 +990,13 @@ class Store:
             gastriggers.on_change(wid, ("INSERT_" if insert else "REMOVE_") + ("ROW" if rows else "COLUMN"))
             return {"id": b.id, "modified": b.modified}
 
-    def sheet_op(self, wid: str, op: str, sheet: int, to: int | None = None, name: str | None = None, view: dict | None = None) -> dict:
+    def sheet_op(self, wid: str, op: str, sheet: int, to: int | None = None, name: str | None = None, view: dict | None = None, once: str | None = None) -> dict:
         b = self._load(wid)
         with b.lock:
             b.fit_views()
             b.fit_objects()
+            if once and once[:64] in b.collab["ops"]:
+                return {"sheets": b.sheet_names(), "views": b.views}
             if op == "delete":
                 b.engine.delete_sheet(sheet)
                 del b.views[sheet]
@@ -1001,6 +1014,7 @@ class Store:
                     b.engine.rename_sheet(sheet, name.strip()[:31])
                 if view is not None:
                     b.views[sheet] = {**b.views[sheet], **view}
+            self._done(b, once)
             b.modified = now()
             self._write(b)
             return {"sheets": b.sheet_names(), "views": b.views}

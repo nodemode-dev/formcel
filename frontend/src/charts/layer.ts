@@ -104,6 +104,48 @@ export class ObjectLayer implements ObjectsHook {
     }
   }
 
+  moved(from: number, to: number | null): void {
+    const [list = []] = this.all.splice(from, 1);
+    if (to !== null) this.all.splice(to, 0, list);
+  }
+
+  async remote(): Promise<void> {
+    const all = await this.io.load().catch(() => null);
+    if (!all) return;
+    this.all = all;
+    for (let i = 0; i < all.length; i++) {
+      const list = all[i] ?? [];
+      if (list.every((o) => o.anchor)) await this.eng.loadObjects(this.io.book(), i, list.map(toLine));
+    }
+    await this.seed(this.sheetNo);
+    this.patch([...this.list()]);
+  }
+
+  private patch(next: FloatObject[]): void {
+    const keep = new Set(next.filter(isFloat).map((o) => o.id));
+    for (const [id, n] of [...this.nodes]) {
+      if (keep.has(id)) continue;
+      n.el.remove();
+      this.nodes.delete(id);
+      if (this.selected === id) this.select(null);
+    }
+    next.forEach((o, k) => {
+      if (!isFloat(o)) return;
+      const n = this.nodes.get(o.id);
+      if (n) {
+        n.obj = o;
+        this.fill(n);
+        this.describe(n);
+        if (o.kind === 'chart') void this.draw(n);
+      } else {
+        this.mount(o);
+        if (o.kind === 'chart') void this.draw(this.nodes.get(o.id)!);
+      }
+      this.nodes.get(o.id)!.el.style.order = String(k);
+    });
+    this.place();
+  }
+
   private async seed(sheet: number): Promise<void> {
     const list = this.all[sheet] ?? [];
     if (!list.length || list.every((o) => o.anchor)) return;
@@ -134,28 +176,7 @@ export class ObjectLayer implements ObjectsHook {
       this.io.save(sheet, [...next]);
       return;
     }
-    const keep = new Set(next.filter(isFloat).map((o) => o.id));
-    for (const [id, n] of [...this.nodes]) {
-      if (keep.has(id)) continue;
-      n.el.remove();
-      this.nodes.delete(id);
-      if (this.selected === id) this.select(null);
-    }
-    next.forEach((o, k) => {
-      if (!isFloat(o)) return;
-      const n = this.nodes.get(o.id);
-      if (n) {
-        n.obj = o;
-        this.fill(n);
-        this.describe(n);
-        if (o.kind === 'chart') void this.draw(n);
-      } else {
-        this.mount(o);
-        if (o.kind === 'chart') void this.draw(this.nodes.get(o.id)!);
-      }
-      this.nodes.get(o.id)!.el.style.order = String(k);
-    });
-    this.place();
+    this.patch(next);
     this.persist();
   }
 

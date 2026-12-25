@@ -2194,6 +2194,24 @@ export class Grid {
     return [this.ar, this.ac];
   }
 
+  takeDraft(): string | null {
+    if (!this.editing) return null;
+    this.editing = false;
+    this.editor.hidden = true;
+    return this.editor.value;
+  }
+
+  refetch(): void {
+    this.wins = [null, null, null, null];
+    this.pendingWins = [null, null, null, null];
+    void this.loadSmart();
+    this.paint();
+  }
+
+  remoteStyles(sheet: number, cells: [number, number, string][]): void {
+    this.applyStyles(cells.map(([r, c, text]): StyleChange => [sheet, r, c, '', text]));
+  }
+
   editorMode(): 'ready' | 'enter' | 'edit' | 'point' {
     if (!this.editing) return 'ready';
     const ed = this.editor;
@@ -2607,9 +2625,26 @@ export class Grid {
     return (await this.engine.tool(this.book, this.sheet, 'localform', toLocal ? 'to' : 'from', text)).message ?? text;
   }
 
+  private async signFormula(text: string, row: number, col: number): Promise<string> {
+    if (!/^[+-]/.test(text) || text.length < 2) return text;
+    if ((await this.engine.formatAt(this.book, this.sheet, row, col)) === '@') return text;
+    const scratch = await this.engine.newWorkbook();
+    try {
+      const shows = async (raw: string) => (await this.engine.apply(scratch, [[0, 0, raw]], 0))[0];
+      if ((await shows(text))?.[5]) return text;
+      const formula = `=${text}`;
+      return (await shows(await this.localise(formula, false)))?.[3] === '#ERROR!' ? text : formula;
+    } catch {
+      return text;
+    } finally {
+      void this.engine.dropWorkbook(scratch).catch(() => undefined);
+    }
+  }
+
   async setActive(entered: string): Promise<boolean> {
     const [pr, pc] = [this.ar, this.ac];
-    const raw = await this.localise(this.opts.entryFilter ? this.opts.entryFilter(entered) : entered, false);
+    const typedIn = await this.signFormula(this.opts.entryFilter ? this.opts.entryFilter(entered) : entered, pr, pc);
+    const raw = await this.localise(typedIn, false);
     if (this.validLines.length && raw !== '') {
       const line = await this.engine.checkInput(this.book, this.sheet, pr, pc, raw);
       if (line) {

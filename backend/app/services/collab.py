@@ -33,7 +33,7 @@ def col_name(c: int) -> str:
 
 
 def empty() -> dict:
-    return {"notes": {}, "threads": [], "history": [], "shares": {}, "notifications": [], "watch": [], "chat": [], "access": [], "chips": {}}
+    return {"notes": {}, "threads": [], "history": [], "shares": {}, "notifications": [], "watch": [], "chat": [], "access": [], "chips": {}, "ops": []}
 
 
 def fit(c: dict | None) -> dict:
