@@ -2762,8 +2762,8 @@ export class Grid {
       this.paint();
     }
     if (e.theme || e.named) this.events.onLook();
-    if (e.rules !== null) {
-      const sheet = e.rules;
+    const touched = (tag: string, first: number | null) => new Set([...(first === null ? [] : [first]), ...(e.also ?? []).filter(([t]) => t === tag).map(([, s]) => s)]);
+    for (const sheet of touched('!', e.rules)) {
       const lines = await this.engine.rules(this.book, sheet);
       if (sheet === this.sheet) await this.loadRules();
       this.events.onRules(sheet, lines);
@@ -2778,14 +2778,12 @@ export class Grid {
       await this.loadTables();
       this.events.onTables(await this.engine.tables(this.book));
     }
-    if (e.valid !== null) {
-      const sheet = e.valid;
+    for (const sheet of touched('?', e.valid)) {
       const lines = await this.engine.validations(this.book, sheet);
       if (sheet === this.sheet) await this.loadValid();
       this.events.onValid(sheet, lines);
     }
-    if (e.merges !== null) {
-      const sheet = e.merges;
+    for (const sheet of touched('=', e.merges)) {
       const list = await this.engine.merges(this.book, sheet);
       if (sheet === this.sheet) this.merges = list;
       this.events.onMerges(sheet, list);

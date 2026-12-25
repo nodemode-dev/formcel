@@ -134,6 +134,7 @@ export interface Effect {
   changes: Changed[];
   shift: Shift | null;
   more?: Shift[];
+  also?: [tag: string, sheet: number][];
   message?: string;
   formats: FormatChange[];
   styles: StyleChange[];

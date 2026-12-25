@@ -269,7 +269,8 @@ function effect(s: string): Effect {
   const vl = /^\?\t(\d+)$/m.exec(s);
   const ob = /^%\t(\d+)$/m.exec(s);
   const styles = lines(s).filter((l) => l[0] === '&').map(([, sh, r, c, raw, shown]) => [Number(sh), Number(r), Number(c), unescape(raw ?? ''), unescape(shown ?? raw ?? '')] as StyleChange);
-  return { shift, more: shifts.slice(0, -1), changes: changed(s).filter((l) => !Number.isNaN(l[0])), formats: formatsOf(s), styles, merges: m ? Number(m[1]) : null, theme: /^\^$/m.test(s), named: /^@$/m.test(s), names: /^\$$/m.test(s), rules: rl ? Number(rl[1]) : null, filter: fl ? Number(fl[1]) : null, valid: vl ? Number(vl[1]) : null, objects: ob ? Number(ob[1]) : null, tables: /^\*$/m.test(s) };
+  const also = lines(s).filter((l) => l.length === 2 && '=!?'.includes(l[0])).map(([tag, sh]): [string, number] => [tag, Number(sh)]);
+  return { shift, more: shifts.slice(0, -1), also, changes: changed(s).filter((l) => !Number.isNaN(l[0])), formats: formatsOf(s), styles, merges: m ? Number(m[1]) : null, theme: /^\^$/m.test(s), named: /^@$/m.test(s), names: /^\$$/m.test(s), rules: rl ? Number(rl[1]) : null, filter: fl ? Number(fl[1]) : null, valid: vl ? Number(vl[1]) : null, objects: ob ? Number(ob[1]) : null, tables: /^\*$/m.test(s) };
 }
 
 const MERGE_MODES = { center: 0, across: 1, cells: 2, unmerge: 3 } as const;
