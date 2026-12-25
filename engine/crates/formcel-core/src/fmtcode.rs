@@ -240,9 +240,9 @@ fn general(x: f64) -> String {
     Value::Number(x).to_string()
 }
 
-fn round_to(x: f64, d: usize) -> f64 {
+pub(crate) fn round_to(x: f64, d: usize) -> f64 {
     let p = 10f64.powi(d as i32);
-    (x * p).round() / p
+    (crate::eval::sig15(x * p).abs() + 0.5).floor().copysign(x) / p
 }
 
 fn group(digits: &str) -> String {

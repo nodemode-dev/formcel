@@ -222,7 +222,7 @@ fn time_text(v: f64, secs: bool, ampm: bool) -> String {
 }
 
 fn grouped(n: f64, dec: u8) -> String {
-    let s = format!("{:.*}", dec as usize, n.abs());
+    let s = format!("{:.*}", dec as usize, crate::fmtcode::round_to(n.abs(), dec as usize));
     let (int, frac) = s.split_once('.').map_or((s.as_str(), ""), |(a, b)| (a, b));
     let mut out = String::new();
     let loc = crate::locale::current();
@@ -244,7 +244,7 @@ pub fn show(n: f64, f: Fmt) -> Option<String> {
     Some(match f {
         Fmt::Currency(d) if loc.currency_after() => format!("{}{} {}", if n < 0.0 { "-" } else { "" }, grouped(n, d), loc.symbol()),
         Fmt::Currency(d) => format!("{}{}{}{}", if n < 0.0 { "-" } else { "" }, loc.symbol(), if matches!(loc, crate::locale::Locale::PtBr | crate::locale::Locale::NlNl) { "\u{a0}" } else { "" }, grouped(n, d)),
-        Fmt::Percent(d) => crate::locale::localize_number(&format!("{:.*}%", d as usize, n * 100.0)),
+        Fmt::Percent(d) => crate::locale::localize_number(&format!("{:.*}%", d as usize, crate::fmtcode::round_to(n * 100.0, d as usize))),
         Fmt::Date => {
             let (y, m, d) = ymd(n)?;
             date_text(loc, y, m, d)
