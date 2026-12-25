@@ -513,7 +513,21 @@ impl<'a> Eval<'a> {
     }
 
     pub fn formula(&self, e: &Expr) -> Out {
-        let a = self.arg(e);
+        let a = match e {
+            Expr::Bin(op @ (Op::Add | Op::Sub), x, y) => {
+                let snap = |p: &Value, q: &Value| match (self.binary(*op, p, q), number_of(p), number_of(q)) {
+                    (Value::Number(r), Ok(m), Ok(n)) if r.abs() < 1e-15 * m.abs().max(n.abs()) => Value::Number(0.0),
+                    (v, _, _) => v,
+                };
+                let (x, y) = (self.arg(x), self.arg(y));
+                if multi(&x) || multi(&y) {
+                    self.lift(x, Some(y), &snap)
+                } else {
+                    Arg::V(snap(&self.deref(x), &self.deref(y)))
+                }
+            }
+            _ => self.arg(e),
+        };
         if !multi(&a) {
             return Out::V(zero(self.deref(a)));
         }

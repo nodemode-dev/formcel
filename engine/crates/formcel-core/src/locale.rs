@@ -169,6 +169,7 @@ pub fn normalize_input(s: &str) -> Option<String> {
         None => ("", t),
     };
     let (rest, pct) = rest.strip_suffix('%').map_or((rest, ""), |r| (r.trim_end(), "%"));
+    let (rest, exp) = rest.find(['e', 'E']).map_or((rest, ""), |i| rest.split_at(i));
     let (int, frac) = rest.split_once(',').map_or((rest, None), |(a, b)| (a, Some(b)));
     let is_group = |c: char| c == l.group() || (l.space_group() && matches!(c, ' ' | '\u{a0}' | '\u{202f}'));
     let parts: Vec<&str> = int.split(is_group).collect();
@@ -183,6 +184,13 @@ pub fn normalize_input(s: &str) -> Option<String> {
     if let Some(f) = frac {
         out.push('.');
         out.push_str(f);
+    }
+    if !exp.is_empty() {
+        let power = &exp[1..];
+        if parts.len() > 1 || !digits(power.strip_prefix(['-', '+']).unwrap_or(power)) {
+            return None;
+        }
+        out.push_str(exp);
     }
     out.push_str(pct);
     Some(out)

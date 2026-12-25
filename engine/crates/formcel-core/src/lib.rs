@@ -74,7 +74,7 @@ impl Value {
         let dec = |s: &str| if s.contains(locale::current().decimal()) { 2 } else { 0 };
         match v {
             Value::Number(n) if t.contains('$') => (Value::Number(n), Some(Fmt::Currency(dec(t)))),
-            Value::Number(n) if t.ends_with('%') => (Value::Number(n), Some(Fmt::Percent(dec(t)))),
+            Value::Number(n) if t.trim_end_matches(')').ends_with('%') => (Value::Number(n), Some(Fmt::Percent(dec(t)))),
             Value::Text(_) => match numfmt::parse(t) {
                 Some((n, f)) => (Value::Number(n), Some(f)),
                 None => (v, None),
@@ -101,10 +101,17 @@ impl Value {
                 return Value::Error(e);
             }
         }
+        if let Some(inner) = t.strip_prefix('(').and_then(|r| r.strip_suffix(')')).map(str::trim) {
+            if !inner.starts_with(['-', '+', '(', '\'']) && !inner.contains("$-") {
+                if let Value::Number(n) = Value::parse_plain(inner) {
+                    return Value::Number(-n);
+                }
+            }
+        }
         if let Some(local) = locale::normalize_input(t) {
             let (body, pct) = local.strip_suffix('%').map_or((local.as_str(), false), |b| (b, true));
             if let Ok(n) = body.trim().parse::<f64>() {
-                if n.is_finite() && !body.contains(['e', 'E', 'i', 'n', 'N']) {
+                if n.is_finite() && !body.contains(['i', 'n', 'N']) {
                     return Value::Number(if pct { n / 100.0 } else { n });
                 }
             }
@@ -146,17 +153,30 @@ impl fmt::Display for Value {
         match self {
             Value::Empty => Ok(()),
             Value::Number(n) => {
-                let n = eval::sig15(*n);
-                if n.fract() == 0.0 && n.abs() < 1e15 {
-                    write!(f, "{}", n as i64)
+                let r = eval::sig15(*n);
+                if r != 0.0 && (r.abs() >= 1e21 || r.abs() < 1e-9) {
+                    let s = format!("{r:E}");
+                    match s.split_once('E') {
+                        Some((m, p)) if !p.starts_with('-') => write!(f, "{m}E+{p}"),
+                        _ => f.write_str(&s),
+                    }
                 } else {
-                    write!(f, "{}", n)
+                    f.write_str(&plain_number(*n))
                 }
             }
             Value::Text(s) => f.write_str(s),
             Value::Bool(b) => f.write_str(if *b { "TRUE" } else { "FALSE" }),
             Value::Error(e) => f.write_str(e.text()),
         }
+    }
+}
+
+fn plain_number(n: f64) -> String {
+    let n = eval::sig15(n);
+    if n.fract() == 0.0 && n.abs() < 1e15 {
+        format!("{}", n as i64)
+    } else {
+        format!("{n}")
     }
 }
 
@@ -306,18 +326,20 @@ fn reads_as(text: &str, n: f64) -> bool {
 }
 
 fn full_text(n: f64, f: Fmt) -> String {
-    let plain = || locale::localize_number(&Value::Number(n).to_string());
+    let plain = || locale::localize_number(&plain_number(n));
     let full = match f {
-        Fmt::Percent(_) => Some(locale::localize_number(&format!("{}%", Value::Number(eval::sig15(n * 100.0))))),
+        Fmt::Percent(_) => Some(locale::localize_number(&format!("{}%", plain_number(n * 100.0)))),
+        Fmt::Elapsed { .. } => (n >= 0.0).then(|| clock_text(n, false)),
+        Fmt::Fraction(_) => None,
         Fmt::Currency(_) => {
-            let digits = Value::Number(n).to_string().split_once('.').map_or(0, |(_, d)| d.len().min(15));
+            let digits = plain_number(n).split_once('.').map_or(0, |(_, d)| d.len().min(15));
             numfmt::show(n, Fmt::Currency(digits as u8))
         }
         Fmt::Time { ampm, .. } => (0.0..1.0).contains(&n).then(|| clock_text(n, ampm)),
         Fmt::DateTime { ampm, .. } => numfmt::show(n, Fmt::Date).map(|d| format!("{d} {}", clock_text(n - n.floor(), ampm))),
         Fmt::Date => None,
     };
-    full.filter(|t| reads_as(t, n) || matches!(f, Fmt::Time { .. } | Fmt::DateTime { .. }) && matches!(Value::parse_input(t), Value::Number(m) if (m - n).abs() < 1e-8)).unwrap_or_else(plain)
+    full.filter(|t| reads_as(t, n) || matches!(f, Fmt::Time { .. } | Fmt::DateTime { .. } | Fmt::Elapsed { .. }) &&matches!(Value::parse_input(t), Value::Number(m) if (m - n).abs() < 1e-8)).unwrap_or_else(plain)
 }
 
 fn clock_text(day: f64, ampm: bool) -> String {
@@ -977,7 +999,10 @@ impl Workbook {
                     return format!("'{s}");
                 }
             }
-            let shown = self.shown(sheet, a, v.clone()).to_string();
+            let shown = match (v, self.fmts.get(&(sheet, a))) {
+                (Value::Number(n), None) => locale::localize_number(&plain_number(*n)),
+                _ => self.shown(sheet, a, v.clone()).to_string(),
+            };
             return match (v, self.fmts.get(&(sheet, a))) {
                 (Value::Number(n), Some(f)) if !reads_as(&shown, *n) => full_text(*n, *f),
                 _ => shown,
@@ -994,10 +1019,10 @@ impl Workbook {
             fmtcode::Class::Date if n.fract() == 0.0 => Some(Fmt::Date),
             fmtcode::Class::Date | fmtcode::Class::DateTime => Some(if n.fract() == 0.0 { Fmt::Date } else { Fmt::DateTime { secs: true, ampm: true } }),
             fmtcode::Class::Time => Some(Fmt::Time { secs: true, ampm: true }),
-            fmtcode::Class::Percent => return locale::localize_number(&format!("{}%", Value::Number(eval::sig15(n * 100.0)))),
+            fmtcode::Class::Percent => return locale::localize_number(&format!("{}%", plain_number(n * 100.0))),
             _ => None,
         };
-        as_fmt.and_then(|f| numfmt::show(n, f)).filter(|t| matches!(Value::parse_input(t), Value::Number(m) if (m - n).abs() < 1e-9)).unwrap_or_else(|| locale::localize_number(&v.to_string()))
+        as_fmt.and_then(|f| numfmt::show(n, f)).filter(|t| matches!(Value::parse_input(t), Value::Number(m) if (m - n).abs() < 1e-9)).unwrap_or_else(|| locale::localize_number(&plain_number(n)))
     }
 
     pub fn meta(&self, sheet: usize, a: Addr) -> wire::Meta {
@@ -1027,6 +1052,8 @@ impl Workbook {
             Fmt::Date => "m/d/yyyy".to_string(),
             Fmt::Time { secs, ampm } => format!("h:mm{}{}", if secs { ":ss" } else { "" }, if ampm { " AM/PM" } else { "" }),
             Fmt::DateTime { secs, ampm } => format!("m/d/yyyy h:mm{}{}", if secs { ":ss" } else { "" }, if ampm { " AM/PM" } else { "" }),
+            Fmt::Elapsed { secs } => format!("[h]:mm{}", if secs { ":ss" } else { "" }),
+            Fmt::Fraction(d) => format!("# {0}/{0}", "?".repeat(d as usize)),
         };
         let mut out: Vec<(Addr, String)> = self.fmts.iter().filter(|((s, a), _)| *s == sheet && !self.codes.contains_key(&(*s, *a))).map(|((_, a), f)| (*a, code(f))).collect();
         out.sort_by_key(|(a, _)| (a.row, a.col));
@@ -1424,6 +1451,7 @@ impl Workbook {
             Expr::Bin(Op::Add | Op::Sub, a, b) => match (self.infer(sheet, a), self.infer(sheet, b)) {
                 (Some(f), None) | (None, Some(f)) if f.is_date() => Some(f),
                 (Some(f @ Fmt::Currency(_)), _) | (_, Some(f @ Fmt::Currency(_))) => Some(f),
+                (Some(f @ Fmt::Elapsed { .. }), g) | (g, Some(f @ Fmt::Elapsed { .. })) if !g.is_some_and(Fmt::is_date) => Some(f),
                 _ => None,
             },
             Expr::Bin(Op::Mul | Op::Div, a, b) => match (self.infer(sheet, a), self.infer(sheet, b)) {
