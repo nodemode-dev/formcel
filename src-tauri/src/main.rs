@@ -139,9 +139,36 @@ fn spawn_engine() -> Result<Started, Failure> {
     Ok((child, rx, tail))
 }
 
+#[cfg(unix)]
+fn stop_gently(child: &mut Child) -> bool {
+    if !matches!(child.try_wait(), Ok(None)) {
+        return false;
+    }
+    let asked = std::process::Command::new("kill")
+        .args(["-TERM", &child.id().to_string()])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success());
+    if !asked {
+        return false;
+    }
+    for _ in 0..60 {
+        std::thread::sleep(Duration::from_millis(50));
+        if matches!(child.try_wait(), Ok(Some(_))) {
+            return true;
+        }
+    }
+    false
+}
+
 fn kill_engine(app: &tauri::AppHandle) {
     if let Some(engine) = app.try_state::<Engine>() {
         if let Some(mut child) = engine.0.lock().ok().and_then(|mut g| g.take()) {
+            #[cfg(unix)]
+            if stop_gently(&mut child) {
+                return;
+            }
             #[cfg(windows)]
             win_job::end();
             let _ = child.kill();
