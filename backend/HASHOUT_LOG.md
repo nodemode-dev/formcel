@@ -2,15 +2,18 @@
 
 Living log of comment content and rationale for the engine process. Source stays comment-free; it lives here.
 
-Current build version: v0.53.1
+Current build version: v0.53.2
 Last updated: 2026-11-13 · v0.43.0 has no change in the engine process; `scripts/demo-record.py` records the three demo workbooks for the browser demo pages (frontend log) and CI's sparkle step also reads `demo`, `demos` and `.js` files. Before: 2026-11-13 · v0.42.0: the agent bridge, MCP, terminals and Claude Code, the agent kit and demos (entries below). Before: 2026-11-13 · v0.41.1 has no change in the engine process; `setup/build_frontend` now always runs `engine/build_wasm` (removed: `[ -f public/engine/formcel.wasm ] || ../engine/build_wasm`), so a plain build after a Rust change no longer ships the old window engine, and the Python wheel takes the workspace version. The engine and frontend logs carry the rest. Before: 2026-11-12 · the v0.41.0 review fixes (entries below). Before: 2026-10-31 · .js, .mjs and .css keep their types on Windows (app/main.py). Before: 2026-10-30 · the Windows install stops on a failed step and never on a missing Tesseract. Before: 2026-10-26 · scripts run with no file, process or network reach (FB-043), and the test suite. Before: LocalGuard refuses cross-site requests that carry no Origin (FB-035). Before: only this computer's own window and agents reach the engine (FB-030), and full fonts in PDF export, freeze exclusions
 
 ## v0.53.2 · review fixes (2026-12-25)
 
 - services/csvio.py · decimal commas are detected only for semicolon files, and any point-decimal value turns it off.
-- services/agent_lookup.py · `shell_path` still inherits the engine's library path.
+- services/agent_lookup.py 1.2.2 · the PATH lookup and shell tabs get the environment without the app's bundled libraries and AppImage variables.
 - setup/build_app · removed the skip branch and its line "already installed; ./formcel_oc_install rebuilds it".
-- engine_main.py · the server waits one second for open connections on quit. Old unpacked folders are not swept.
+- engine_main.py · the server waits one second for open connections on quit. Unpacked folders left by earlier versions are not swept: a sweep by name would also reach other programs' folders.
+- engine_main.py :: `last_port` · the port of the last desktop start is tried first, and pages are sent with `no-cache`.
+- services/store.py · `numberForms` marks files written by this reading of numbers; `kept` lists formulas and numbers in Text cells; `calc_command` tells other windows when arrays changed.
+- services/quotes/net.py · a request that sends a key in a header does not follow a redirect.
 
 ## v0.53.0 · the Windows start, and MCP without a window (2026-12-21)
 

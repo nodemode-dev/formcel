@@ -7,7 +7,9 @@ Last updated: 2026-10-21 · number format codes, TEXT
 
 ### Review fixes · v0.53.2 (2026-12-25)
 - refers-to: src/lib.rs, wire.rs, sort.rs, datatools.rs, fmtcode.rs, numfmt.rs
-- Renaming a sheet clears undo and redo. In comma-decimal locales a value that cannot be written readably is saved as the plain number. Sheet links keep the old name after a rename. A formula in a Text cell still cannot be told from text in the saved form.
+- Renaming a sheet clears undo and redo. In comma-decimal locales a value that cannot be written readably is saved as the plain number. Sheet links keep the old name after a rename. A formula or number in a Text cell is listed per sheet as `kept` beside the bare cell text, so an older version opens the file.
+- src/lib.rs :: `parse_input`, `parse_typed`, `load_older` · bracketed amounts, hours past 23 and whole-plus-fraction are read when typed, imported or edited. A workbook saved without `numberForms` is loaded with `load_older`, which keeps such cells as text. Coercion in formulas, DATEVALUE, TIMEVALUE and VALUE use the earlier reading.
+- src/lib.rs :: `insert`, `no_room`; calc.rs :: `evaluate_levels`; datatools.rs :: `t_movecells` · an insert that would push cells off the sheet is refused; circles through names, INDIRECT and OFFSET are found; a move rewrites references on every sheet.
 
 ### Review fixes, second pass · v0.41.1 (2026-11-13)
 - refers-to: src/lib.rs, eval.rs, eval/fx_math.rs, eval/fx_fin.rs, fx_eng.rs, fmtcode.rs, formula.rs, filter.rs, datatools.rs, datatools/pastex.rs, cf.rs, sort.rs, valid.rs, table.rs, whatif.rs; crates/formcel-py/pyproject.toml
