@@ -683,7 +683,7 @@ export class App {
       sheets: () => this.open?.sheets ?? [],
       say: (t, bad) => this.status(t, !!bad),
       anchor: (c) => this.button(c).getBoundingClientRect(),
-      post: (body) => api('POST', `/api/workbooks/${this.open?.id}/calc`, body),
+      post: (body) => (this.open ? this.ordered(this.open.id, 'POST', `/api/workbooks/${this.open.id}/calc`, body) : Promise.resolve()),
       evaluate: () => void this.audit.evaluate(),
       arrows: (r, c, l) => this.audit.showArrows(r, c, l),
       drain: (f, a) => this.auto.drain(f, a),

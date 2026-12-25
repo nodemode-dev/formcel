@@ -147,11 +147,10 @@ export class Calc {
     const e = this.host.engine;
     this.arraySig.clear();
     this.spill = null;
-    (doc.arrays ?? []).forEach((areas, i) => {
-      if (areas.length) this.arraySig.set(i, '');
-    });
     for (const [i, areas] of (doc.arrays ?? []).entries()) {
-      if (areas.length) await e.calc(book, cmd('loadarrays', i, areas.map((a) => a.join('\t')).join('\n')));
+      if (!areas.length) continue;
+      await e.calc(book, cmd('loadarrays', i, areas.map((a) => a.join('\t')).join('\n')));
+      this.arraySig.set(i, JSON.stringify(parseAreas((await e.calc(book, cmd('arrays', i))).text)));
     }
     this.lastExt = (doc.externals ?? []).join('\n');
     if (this.lastExt) await e.calc(book, cmd('extload', this.lastExt));

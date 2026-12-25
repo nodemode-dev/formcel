@@ -565,12 +565,25 @@ class Store:
             n = len(b.sheet_names())
             return {**b.meta(), "watches": b.watches, "names": [list(x) for x in b.engine.names()], "nameNotes": [list(x) for x in b.engine.name_notes()], "theme": b.engine.theme(), "cellStyles": b.engine.cell_styles(), "cells": [b.engine.cells(i) for i in range(n)], "kept": [b.engine.kept(i) for i in range(n)], "formats": [b.engine.formats(i) for i in range(n)], "styles": [b.engine.styles(i) for i in range(n)], "merges": [[list(m) for m in b.engine.merges(i)] for i in range(n)], "rules": [b.engine.rules(i) for i in range(n)], "filters": [b.engine.filter(i) for i in range(n)], "validations": [b.engine.validations(i) for i in range(n)], "tables": b.engine.tables(), "pivots": b.engine.pivots(), "model": b.engine.model_lines(), "whatif": b.whatif, "links": [b.engine.links(i) for i in range(n)], "chips": [b.engine.chips(i) for i in range(n)], "records": [list(x) for x in b.engine.record_payloads()], "collab": {"notes": b.collab["notes"], "threads": b.collab["threads"]}, "protection": b.protection(), "automation": b.auto, **calcstate.save(b.engine, n)}
 
-    def calc_command(self, wid: str, cmd: str) -> dict:
+    def calc_command(self, wid: str, cmd: str, client: str | None = None) -> dict:
         b = self._load(wid)
         with b.lock:
+            parts = cmd.split("\t")
+            sheet = int(parts[1]) if parts[0] in ("array", "loadarrays") and len(parts) > 1 and parts[1].isdigit() else None
+
+            def arrays() -> list:
+                if sheet is None or sheet >= len(b.sheet_names()):
+                    return []
+                areas = b.engine.calc(f"arrays\t{sheet}").splitlines()
+                cells = {(r, c): v for r, c, v in b.engine.cells(sheet)} if areas else {}
+                return [(a, cells.get(tuple(int(x) for x in a.split("\t")[:2]))) for a in areas]
+
+            before = arrays()
             reply = calcstate.run(b.engine, cmd)
             b.modified = now()
             self._write(b)
+            if arrays() != before:
+                self.hub.publish(wid, {"type": "reload"}, client)
             return {"id": b.id, "modified": b.modified, "reply": reply}
 
     def get_objects(self, wid: str) -> list[list[dict]]:

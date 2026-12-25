@@ -427,9 +427,9 @@ class CalcIn(BaseModel):
 
 
 @router.post("/workbooks/{wid}/calc")
-def calc_command(wid: str, body: CalcIn) -> dict:
+def calc_command(wid: str, body: CalcIn, request: Request) -> dict:
     try:
-        return store().calc_command(wid, body.cmd)
+        return store().calc_command(wid, body.cmd, request.headers.get("x-formcel-client"))
     except (KeyError, FileNotFoundError):
         raise missing(wid)
     except ValueError as e:
