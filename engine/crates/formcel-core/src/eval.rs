@@ -299,11 +299,17 @@ pub struct Eval<'a> {
     env: RefCell<Vec<(String, Arg)>>,
     depth: Cell<u32>,
     at: Option<Addr>,
+    by_text: RefCell<Vec<(usize, Area)>>,
 }
 
 impl<'a> Eval<'a> {
     pub fn new(ctx: &'a dyn Ctx, sheet: usize) -> Self {
-        Eval { ctx, sheet, env: RefCell::new(Vec::new()), depth: Cell::new(0), at: None }
+        Eval { ctx, sheet, env: RefCell::new(Vec::new()), depth: Cell::new(0), at: None, by_text: RefCell::new(Vec::new()) }
+    }
+
+    pub(crate) fn text_reads(&self, e: &Expr) -> Vec<(usize, Area)> {
+        self.formula(e);
+        self.by_text.take()
     }
 
     pub fn placed(mut self, a: Addr) -> Self {
