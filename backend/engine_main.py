@@ -166,7 +166,7 @@ def serve() -> int:
     raw = os.environ.get("FORMCEL_PORT", "8199")
     port = int(raw) if raw.strip() else 8199
     host = os.environ.get("FORMCEL_HOST", "127.0.0.1")
-    server = uvicorn.Server(uvicorn.Config(app, host=host, port=port, log_level="info"))
+    server = uvicorn.Server(uvicorn.Config(app, host=host, port=port, log_level="info", timeout_graceful_shutdown=1))
     runtime.start_logging(data)
     announce_port(server)
     from app import window_key
