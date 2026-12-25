@@ -99,6 +99,7 @@ interface Exports {
   fc_set_chips(book: number, sheet: number, row: number, col: number, p: number, len: number): number;
   fc_take_chips(book: number): number;
   fc_load_chips(book: number, sheet: number, lines: number, len: number): number;
+  fc_load_kept(book: number, sheet: number, lines: number, len: number): number;
   fc_record_get(book: number, id: number, len: number): number;
   fc_put_records(book: number, lines: number, len: number): number;
   fc_load_records(book: number, lines: number, len: number): number;
@@ -243,11 +244,11 @@ function restyle(f: string | undefined, row: number, col: number, toR1C1: boolea
 }
 
 function cells(s: string): Cell[] {
-  return lines(s).map(([r, c, fl, t, f]) => [Number(r), Number(c), unescape(t ?? ''), restyle(f === undefined ? undefined : unescape(f), Number(r), Number(c), true), fl.startsWith('n'), colorOf(fl), fl.includes('l')]);
+  return lines(s).map(([r, c, fl, t, f]) => [Number(r), Number(c), unescape(t ?? ''), restyle(f === undefined ? undefined : unescape(f), Number(r), Number(c), true), fl.startsWith('n'), colorOf(fl), fl.includes('l'), fl.includes('k')]);
 }
 
 function changed(s: string): Changed[] {
-  return lines(s).filter((l) => !'%#&=^@!~?*'.includes(l[0])).map(([sh, r, c, fl, t, f]) => [Number(sh), Number(r), Number(c), unescape(t ?? ''), restyle(f === undefined ? undefined : unescape(f), Number(r), Number(c), true), fl.startsWith('n'), colorOf(fl), fl.includes('l')]);
+  return lines(s).filter((l) => !'%#&=^@!~?*'.includes(l[0])).map(([sh, r, c, fl, t, f]) => [Number(sh), Number(r), Number(c), unescape(t ?? ''), restyle(f === undefined ? undefined : unescape(f), Number(r), Number(c), true), fl.startsWith('n'), colorOf(fl), fl.includes('l'), fl.includes('k')]);
 }
 
 function formatsOf(s: string, tag = '%'): FormatChange[] {
@@ -384,6 +385,8 @@ function run(x: Exports, req: Request): Value {
         return n;
       });
     }
+    case 'kept.load':
+      return withStrings(x, [req.cells.map(([r, c]) => `${r}\t${c}`).join('\n')], ([p, l]) => ok(x.fc_load_kept(req.book, req.sheet, p, l), 'The engine refused that workbook data.'));
     case 'sheet.add':
       return withStrings(x, [req.name], ([p, l]) => x.fc_add_sheet(req.book, p, l));
     case 'sheet.names':
@@ -393,8 +396,11 @@ function run(x: Exports, req: Request): Value {
       const n = req.op === 'undo' ? x.fc_undo(req.book) : x.fc_redo(req.book);
       return n === -2 ? { changes: [], shift: null, formats: [], styles: [], merges: null, theme: false, named: false, rules: null, filter: null, valid: null, tables: false } : effect(out(x, n));
     }
-    case 'shift':
-      return shiftOf(out(x, x.fc_shift(req.book, req.sheet, req.rows ? 1 : 0, req.at, req.n, req.insert ? 1 : 0)).trim());
+    case 'shift': {
+      const n = x.fc_shift(req.book, req.sheet, req.rows ? 1 : 0, req.at, req.n, req.insert ? 1 : 0);
+      if (n === -9) throw new Error(out(x, x.fc_last_refusal(req.book)));
+      return shiftOf(out(x, ok(n, 'Rows or columns could not be shifted.')).trim());
+    }
     case 'sheet.delete':
       return ok(x.fc_delete_sheet(req.book, req.sheet), 'A workbook keeps at least one sheet.');
     case 'sheet.move':

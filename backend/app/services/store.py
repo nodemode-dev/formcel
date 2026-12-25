@@ -134,6 +134,10 @@ class Store:
                "names": [list(n) for n in b.engine.names()], "nameNotes": [list(n) for n in b.engine.name_notes()], "tables": b.engine.tables(), "pivots": b.engine.pivots(), "model": b.engine.model_lines(), "whatif": b.whatif,
                "theme": b.engine.theme(), "cellStyles": b.engine.cell_styles(), "collab": b.collab, "protection": b.protection(), "records": linked.to_doc(b.engine.records()),
                "sheets": [{"name": n, "view": b.views[i] if i < len(b.views) else {}, "cells": b.engine.cells(i), "formats": b.engine.formats(i), "styles": b.engine.styles(i), "merges": [list(m) for m in b.engine.merges(i)], "rules": b.engine.rules(i), "filter": b.engine.filter(i), "validations": b.engine.validations(i), "links": b.engine.links(i), "chips": b.engine.chips(i), "objects": b.fit_objects()[i]} for i, n in enumerate(b.sheet_names())]}
+        for i, sheet in enumerate(doc["sheets"]):
+            kept = b.engine.kept(i)
+            if kept:
+                sheet["kept"] = [list(c) for c in kept]
         doc["watches"] = b.watches
         doc["props"] = b.props
         doc.update(calcstate.save(b.engine, len(b.sheet_names())))
@@ -222,6 +226,8 @@ class Store:
                 eng.load_links([tuple(c) for c in s.get("links", [])], i)
                 eng.load([tuple(c) for c in s["cells"]], i)
                 eng.load_chips([tuple(c) for c in s.get("chips", [])], i)
+                if s.get("kept"):
+                    eng.load_kept([tuple(c) for c in s["kept"]], i)
             for name, refers in doc.get("names", []):
                 try:
                     eng.define_name(name, refers)
@@ -387,6 +393,8 @@ class Store:
             eng.load_formats(s["formats"], i)
             eng.load_styles(s["styles"], i)
             eng.load(s["cells"], i)
+            if s.get("kept"):
+                eng.load_kept(s["kept"], i)
             eng.load_merges(s["merges"], i)
             eng.load_links(s["links"], i)
             if s.get("chips"):
@@ -554,7 +562,7 @@ class Store:
         b = self._load(wid)
         with b.lock:
             n = len(b.sheet_names())
-            return {**b.meta(), "watches": b.watches, "names": [list(x) for x in b.engine.names()], "nameNotes": [list(x) for x in b.engine.name_notes()], "theme": b.engine.theme(), "cellStyles": b.engine.cell_styles(), "cells": [b.engine.cells(i) for i in range(n)], "formats": [b.engine.formats(i) for i in range(n)], "styles": [b.engine.styles(i) for i in range(n)], "merges": [[list(m) for m in b.engine.merges(i)] for i in range(n)], "rules": [b.engine.rules(i) for i in range(n)], "filters": [b.engine.filter(i) for i in range(n)], "validations": [b.engine.validations(i) for i in range(n)], "tables": b.engine.tables(), "pivots": b.engine.pivots(), "model": b.engine.model_lines(), "whatif": b.whatif, "links": [b.engine.links(i) for i in range(n)], "chips": [b.engine.chips(i) for i in range(n)], "records": [list(x) for x in b.engine.record_payloads()], "collab": {"notes": b.collab["notes"], "threads": b.collab["threads"]}, "protection": b.protection(), "automation": b.auto, **calcstate.save(b.engine, n)}
+            return {**b.meta(), "watches": b.watches, "names": [list(x) for x in b.engine.names()], "nameNotes": [list(x) for x in b.engine.name_notes()], "theme": b.engine.theme(), "cellStyles": b.engine.cell_styles(), "cells": [b.engine.cells(i) for i in range(n)], "kept": [b.engine.kept(i) for i in range(n)], "formats": [b.engine.formats(i) for i in range(n)], "styles": [b.engine.styles(i) for i in range(n)], "merges": [[list(m) for m in b.engine.merges(i)] for i in range(n)], "rules": [b.engine.rules(i) for i in range(n)], "filters": [b.engine.filter(i) for i in range(n)], "validations": [b.engine.validations(i) for i in range(n)], "tables": b.engine.tables(), "pivots": b.engine.pivots(), "model": b.engine.model_lines(), "whatif": b.whatif, "links": [b.engine.links(i) for i in range(n)], "chips": [b.engine.chips(i) for i in range(n)], "records": [list(x) for x in b.engine.record_payloads()], "collab": {"notes": b.collab["notes"], "threads": b.collab["threads"]}, "protection": b.protection(), "automation": b.auto, **calcstate.save(b.engine, n)}
 
     def calc_command(self, wid: str, cmd: str) -> dict:
         b = self._load(wid)
@@ -1061,7 +1069,7 @@ class Store:
                 raise IndexError(sheet)
             eng = src.engine
             part = {"cells": eng.cells(sheet), "formats": eng.formats(sheet), "styles": eng.styles(sheet), "merges": eng.merges(sheet), "rules": eng.rules(sheet), "filter": eng.filter(sheet),
-                    "validations": eng.validations(sheet), "links": eng.links(sheet), "chips": eng.chips(sheet), "records": eng.records(sheet), "view": json.loads(json.dumps(src.views[sheet])), "objects": json.loads(json.dumps(src.objects[sheet]))}
+                    "validations": eng.validations(sheet), "links": eng.links(sheet), "chips": eng.chips(sheet), "records": eng.records(sheet), "kept": eng.kept(sheet),"view": json.loads(json.dumps(src.views[sheet])), "objects": json.loads(json.dumps(src.objects[sheet]))}
             notes = [(int(k.split(":")[1]), int(k.split(":")[2]), v["text"], v.get("author", "")) for k, v in src.collab["notes"].items() if int(k.split(":")[0]) == sheet]
             original = names[sheet]
         with target.lock:
@@ -1081,6 +1089,7 @@ class Store:
             e.load([tuple(c) for c in part["cells"]], idx)
             e.load_records(part["records"])
             e.load_chips([tuple(c) for c in part["chips"]], idx)
+            e.load_kept(part["kept"], idx)
             target.views.append({**part["view"], "hidden": None})
             target.objects.append(part["objects"])
             for r, c, text, author in notes:

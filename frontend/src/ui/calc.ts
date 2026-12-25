@@ -1,4 +1,5 @@
 import type { Arrow, EngineClient } from '../engine';
+import { KEPT } from '../engine/protocol';
 import { cmd, parseAreas, parseSettings, parseSpill, parseStatus, withSetting, type CalcMode, type CalcSettings, type CalcStatus, type SpillInfo } from '../engine/calc';
 import { colName, type Range } from '../grid/a1';
 import type { Grid } from '../grid/grid';
@@ -120,7 +121,9 @@ export class Calc {
     if (this.settings.style !== 'r1c1' || book < 0) return cells;
     const out: [number, number, string][] = [];
     for (const [r, c, raw] of cells) {
-      const text = raw.trimStart().startsWith('=') ? (await this.host.engine.calc(book, cmd('convert', r, c, 0, raw))).text : raw;
+      const mark = raw.startsWith(KEPT) ? KEPT : '';
+      const body = raw.slice(mark.length);
+      const text = body.trimStart().startsWith('=') ? mark + (await this.host.engine.calc(book, cmd('convert', r, c, 0, body))).text : raw;
       out.push([r, c, text]);
     }
     return out;

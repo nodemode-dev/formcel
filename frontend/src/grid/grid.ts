@@ -1,4 +1,5 @@
 import type { Area, Cell, Changed, Dir, Effect, EngineClient, FormatChange, FormatItem, LinkChange, MergeMode, RecordItem, Shift, SortKeySpec, StyleChange, StyleOp } from '../engine';
+import { KEPT } from '../engine/protocol';
 import { light, parseStyle, PLAIN, themeOf, tint, type CellStyle, type Look } from './style';
 import type { TimelineView } from '../ui/timeline';
 import { decodeChips, encodeChips, paintChipLine, type ChipHit, type SmartChip } from './smartchips';
@@ -247,7 +248,10 @@ export class Grid {
     sheet: number;
     book: number;
     cut: boolean;
+    kept: Set<number>;
+    after?: { revision: number; cleared: boolean; sheets: string };
   } | null = null;
+  private revision = 0;
   private overlay: ((ctx: CanvasRenderingContext2D, box: (r0: number, c0: number, r1: number, c1: number) => [number, number, number, number]) => void) | null = null;
   private calcDraw: ((ctx: CanvasRenderingContext2D, box: (r0: number, c0: number, r1: number, c1: number) => [number, number, number, number], view: { z: number; ox: number; oy: number }) => void) | null = null;
   colLabel: (c: number) => string = colName;
@@ -2151,6 +2155,7 @@ export class Grid {
   }
 
   patch(changed: Changed[]): void {
+    this.revision++;
     let hit = false;
     for (const [s, r, c, t, f, n, col, l] of changed) {
       if (s !== this.sheet) continue;
@@ -2572,6 +2577,7 @@ export class Grid {
   }
 
   async commitEdits(changed: Changed[]): Promise<void> {
+    if (changed.length) this.revision++;
     if (changed.length && changed.every(([s]) => s !== this.sheet)) {
       this.show(this.book, changed[0][0], this.events.onSheet(changed[0][0]));
     }
@@ -2697,7 +2703,7 @@ export class Grid {
     return true;
   }
 
-  async clearSelection(s: Range = this.sel()): Promise<void> {
+  async clearSelection(s: Range = this.sel()): Promise<boolean> {
     const area = (s.r1 - s.r0 + 1) * (s.c1 - s.c0 + 1);
     let edits: [number, number, string][];
     if (area <= 4096) {
@@ -2710,6 +2716,7 @@ export class Grid {
       this.recorder?.({ k: 'clear', sheet: this.sheet, r0: s.r0, c0: s.c0, r1: s.r1, c1: s.c1 });
       await this.commitEdits(await this.engine.apply(this.book, edits, this.sheet));
     }
+    return edits.length > 0;
   }
 
   async whatif(cmd: string): Promise<string> {
@@ -2739,6 +2746,7 @@ export class Grid {
   }
 
   async applyEffect(e: Effect): Promise<void> {
+    if (e.changes.length || e.formats.length || e.styles.length || e.shift || e.merges != null) this.revision++;
     for (const s of e.more ?? []) this.afterShift(s);
     if (e.shift) this.afterShift(e.shift);
     if (e.formats.length) this.events.onFormats(e.formats);
@@ -2951,17 +2959,13 @@ export class Grid {
     const r = Math.min(Math.max(0, to.r), MAX_ROWS - h);
     const c = Math.min(Math.max(0, to.c), MAX_COLS - w);
     if (r === s.r0 && c === s.c0) return;
-    await this.remember('', s, true);
-    if (!this.copied) return;
-    const mark = await this.engine.undoMark(this.book);
-    await this.clearSelection();
-    const blank: FormatItem[] = [];
-    for (let i = s.r0; i <= s.r1; i++) for (let j = s.c0; j <= s.c1; j++) blank.push([i, j, '', '']);
-    await this.applyEffect(await this.engine.putFormats(this.book, this.sheet, blank));
+    try {
+      await this.moveCells(this.sheet, `${s.r0},${s.c0},${s.r1},${s.c1}`, r, c);
+    } catch (err) {
+      this.events.onError?.(err instanceof Error ? err.message : String(err));
+      return;
+    }
     this.select(r, c, r + h - 1, c + w - 1);
-    await this.pasteSpecial('all');
-    await this.engine.undoGroup(this.book, mark);
-    await this.refreshHistory();
   }
 
   private onFillHandle(px: number, py: number): boolean {
@@ -2979,6 +2983,7 @@ export class Grid {
     this.recorder?.({ k: 'fill', sheet: this.sheet, src: [s.r0, s.c0, s.r1, s.c1], dest: [Math.min(s.r0, target.r0), Math.min(s.c0, target.c0), Math.max(s.r1, target.r1), Math.max(s.c1, target.c1)] });
     const src = await this.engine.read(this.book, s.r0, s.c0, s.r1, s.c1, this.sheet);
     const map = new Map(src.map(([r, c, t, f]) => [KEY(r, c), f || t]));
+    const kept = new Set(src.filter((cell) => cell[7]).map(([r, c]) => KEY(r, c)));
     const edits: [number, number, string][] = [];
     const moves: [string, number, number][] = [];
     const moved: number[] = [];
@@ -3025,6 +3030,8 @@ export class Grid {
       edits[moved[i]][2] = (await this.engine.tool(this.book, this.sheet, 'tablestep', texts[i], String(step))).message ?? texts[i];
     }
     this.fillCtrl = false;
+    const keptTo = new Set(pairs.filter(([, , sr, sc]) => kept.has(KEY(sr, sc))).map(([tr, tc]) => KEY(tr, tc)));
+    for (const edit of edits) if (keptTo.has(KEY(edit[0], edit[1]))) edit[2] = KEPT + edit[2];
     const mark = await this.engine.undoMark(this.book);
     if (this.fillShift && (down || right)) {
       await this.applyEffect(await this.engine.tool(this.book, this.sheet, 'shiftcells', `${target.r0},${target.c0},${target.r1},${target.c1}`, down ? 'down' : 'right', '1'));
@@ -3614,7 +3621,9 @@ export class Grid {
           this.events.onError?.('Nothing was cut. The cells could not be copied.');
           return;
         }
-        if (this.book === book && this.sheet === sheet) await this.clearSelection(s);
+        if (this.book !== book || this.sheet !== sheet) return;
+        const cleared = await this.clearSelection(s);
+        if (this.copied?.cut) this.copied.after = { revision: this.revision, cleared, sheets: (await this.engine.sheetNames(book)).join('\n') };
       });
     });
 
@@ -3653,11 +3662,15 @@ export class Grid {
       this.linkedOf(book, sheet, s),
     ]).then(([items, cells, vals, linked]) => {
       const raw = new Map<number, string>();
-      for (const [r, c, t, f] of cells) raw.set(KEY(r - s.r0, c - s.c0), f ?? t);
+      const kept = new Set<number>();
+      for (const [r, c, t, f, , , , keep] of cells) {
+        raw.set(KEY(r - s.r0, c - s.c0), f ?? t);
+        if (keep) kept.add(KEY(r - s.r0, c - s.c0));
+      }
       const values = new Map<number, string>();
       for (const [r, c, v] of vals) values.set(KEY(r - s.r0, c - s.c0), v);
       const widths = Array.from({ length: s.c1 - s.c0 + 1 }, (_, i) => this.cols.size(s.c0 + i));
-      this.copied = { text, h: s.r1 - s.r0 + 1, w: s.c1 - s.c0 + 1, items, raw, values, linked, widths, r0: s.r0, c0: s.c0, sheet, book, cut };
+      this.copied = { text, h: s.r1 - s.r0 + 1, w: s.c1 - s.c0 + 1, items, raw, values, linked, widths, r0: s.r0, c0: s.c0, sheet, book, cut, kept };
     });
   }
 
@@ -3681,6 +3694,11 @@ export class Grid {
   async pasteSpecial(kind: PasteKind, transpose = false): Promise<void> {
     const src = this.copied;
     if (!src || this.book < 0) return;
+    const after = src.after;
+    if (after && kind === 'all' && !transpose && src.book === this.book && after.revision === this.revision && after.sheets === (await this.engine.sheetNames(this.book)).join('\n')) {
+      await this.moveCut(src, after.cleared);
+      return;
+    }
     const h = transpose ? src.w : src.h;
     const w = transpose ? src.h : src.w;
     const fill = src.cut ? null : this.repeatArea(h, w);
@@ -3724,6 +3742,11 @@ export class Grid {
       }
       const texts = await this.engine.offset(moves);
       texts.forEach((t, n) => (edits[moved[n]][2] = t));
+      for (const edit of edits) {
+        const k = from(edit[0] - top, edit[1] - left);
+        const formulas = kind === 'all' || kind === 'formulas' || kind === 'formulas-formats' || kind === 'no-borders';
+        if (src.kept.has(k) && (formulas || !src.raw.get(k)?.startsWith('='))) edit[2] = KEPT + edit[2];
+      }
       if (edits.length) await this.commitEdits(await this.engine.apply(this.book, edits, this.sheet));
       if (kind === 'all' || kind === 'formulas' || kind === 'formulas-formats') {
         for (let i = 0; i < rows && top + i < MAX_ROWS; i++) {
@@ -3743,6 +3766,24 @@ export class Grid {
     await this.engine.undoGroup(this.book, mark);
     if (src.cut && this.copied === src) this.copied = null;
     this.select(top, left, Math.min(MAX_ROWS - 1, top + rows - 1), Math.min(MAX_COLS - 1, left + cols - 1));
+  }
+
+  private async moveCells(sheet: number, area: string, row: number, col: number): Promise<void> {
+    await this.applyEffect(await this.engine.tool(this.book, sheet, 'movecells', area, String(row), String(col), String(this.sheet)));
+    await this.refreshHistory();
+  }
+
+  private async moveCut(src: NonNullable<Grid['copied']>, cleared: boolean): Promise<void> {
+    const [row, col] = [this.ar, this.ac];
+    if (cleared) await this.undo();
+    try {
+      await this.moveCells(src.sheet, `${src.r0},${src.c0},${src.r0 + src.h - 1},${src.c0 + src.w - 1}`, row, col);
+    } catch (err) {
+      if (cleared) await this.redo();
+      throw err;
+    }
+    this.copied = null;
+    this.select(row, col, Math.min(MAX_ROWS - 1, row + src.h - 1), Math.min(MAX_COLS - 1, col + src.w - 1));
   }
 
   private repeatArea(h: number, w: number): Range | null {
@@ -3915,7 +3956,7 @@ export class Grid {
       case 'F5':
         return this.events.onGoto();
       case 'Delete':
-        return this.clearSelection();
+        return void this.clearSelection();
       case 'Backspace':
         return this.startEdit('');
       case 'Escape':

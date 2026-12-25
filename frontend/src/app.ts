@@ -54,6 +54,7 @@ import { DataModelWindow } from './ui/datamodel';
 import { DataTypes } from './datatypes';
 import { keyHeaders, signedUrl } from './ui/window-key';
 import { actions, makeModal, type Modal } from './ui/modal';
+import { KEPT } from './engine/protocol';
 import { isDesktop, shell } from './ui/desktop';
 
 const LOCALES: [string, string][] = [['en-US', 'English (United States)'], ['en-GB', 'English (United Kingdom)'], ['de-DE', 'Deutsch (Deutschland)'], ['fr-FR', 'Francais (France)'], ['ja-JP', 'Japanese (Japan)'], ['es-ES', 'Espanol (Espana)'], ['it-IT', 'Italiano (Italia)'], ['pt-BR', 'Portugues (Brasil)'], ['nl-NL', 'Nederlands (Nederland)'], ['sv-SE', 'Svenska (Sverige)'], ['pl-PL', 'Polski (Polska)'], ['ru-RU', 'Russian (Russia)'], ['zh-CN', 'Chinese (China)'], ['ko-KR', 'Korean (Korea)']];
@@ -904,7 +905,7 @@ export class App {
       registerCommand({ id, title, description, changes, run, keys });
     cmd('edit.undo', 'Undo', 'Undo the last change to the workbook.', true, () => g.undo(), 'Mod+Z');
     cmd('edit.redo', 'Redo', 'Redo the last undone change.', true, () => g.redo(), 'Mod+Y');
-    cmd('edit.clear', 'Clear contents', 'Clear the contents of the selected cells.', true, () => g.clearSelection(), 'Delete');
+    cmd('edit.clear', 'Clear contents', 'Clear the contents of the selected cells.', true, async () => void (await g.clearSelection()), 'Delete');
     cmd('view.freeze-top-row', 'Freeze top row', 'Keep row 1 visible while scrolling.', false, () => g.freeze(1, 0));
     cmd('view.freeze-first-column', 'Freeze first column', 'Keep column A visible while scrolling.', false, () => g.freeze(0, 1));
     cmd('view.freeze-panes', 'Freeze panes', 'Keep the rows above and the columns left of the active cell visible.', false, () => g.freezeAtActive());
@@ -2628,6 +2629,7 @@ export class App {
       await e.loadValidations(book, i, doc.validations?.[i] ?? []);
       await e.loadLinks(book, i, doc.links?.[i] ?? []);
       if (doc.cells[i]?.length) await e.load(book, doc.cells[i], i);
+      await e.loadKept(book, i, (doc as { kept?: [number, number][][] }).kept?.[i] ?? []);
       await e.loadChips(book, i, (doc as { chips?: [number, number, string][][] }).chips?.[i] ?? []);
     }
     for (const [n, f] of doc.names ?? []) await e.defineName(book, n, f).catch(() => []);
@@ -2865,7 +2867,7 @@ export class App {
     const o = this.open;
     const at = this.grid.sheetIndex;
     if (!o || this.grid.replaying || this.grouped.size < 2 || !this.grouped.has(at)) return;
-    const edits: [number, number, string][] = changes.filter(([s]) => s === at).map(([, r, c, t, f]) => [r, c, f ?? t]);
+    const edits: [number, number, string][] = changes.filter(([s]) => s === at).map(([, r, c, t, f, , , , kept]) => [r, c, kept ? KEPT + (f ?? t) : f ?? t]);
     if (!edits.length) return;
     const e = engine();
     const end = await e.undoMark(o.book);
@@ -4269,6 +4271,7 @@ export class App {
     await e.loadValidations(o.book, last, doc.validations?.[k] ?? []);
     await e.loadLinks(o.book, last, doc.links?.[k] ?? []);
     if (doc.cells[k]?.length) await e.load(o.book, doc.cells[k], last);
+    await e.loadKept(o.book, last, (doc as { kept?: [number, number][][] }).kept?.[k] ?? []);
     await e.loadChips(o.book, last, (doc as { chips?: [number, number, string][][] }).chips?.[k] ?? []);
     if (k !== last) await e.moveSheet(o.book, last, k);
     o.sheets = doc.sheets;
@@ -4421,11 +4424,11 @@ export class App {
   }
 
   private queueSave(changes: Changed[]): void {
-    for (const [s, r, c, t, f] of changes) {
+    for (const [s, r, c, t, f, , , , kept] of changes) {
       if (f?.startsWith('{=')) continue;
       let m = this.pending.get(s);
       if (!m) this.pending.set(s, (m = new Map()));
-      m.set(`${r}:${c}`, [r, c, f ?? t]);
+      m.set(`${r}:${c}`, [r, c, kept ? KEPT + (f ?? t) : f ?? t]);
     }
     this.status('Saving');
     window.clearTimeout(this.timer);
