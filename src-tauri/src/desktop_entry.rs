@@ -62,7 +62,8 @@ fn appimage() -> Option<PathBuf> {
 fn quoted(path: &Path) -> String {
     let text = path.to_string_lossy();
     let exec = text.replace('\\', "\\\\").replace('"', "\\\"").replace('`', "\\`").replace('$', "\\$");
-    format!("\"{}\"", exec.replace('\\', "\\\\").replace('%', "%%"))
+    let through = if text.contains('%') { "env " } else { "" };
+    format!("{through}\"{}\"", exec.replace('\\', "\\\\").replace('%', "%%"))
 }
 
 fn value(path: &Path) -> String {
