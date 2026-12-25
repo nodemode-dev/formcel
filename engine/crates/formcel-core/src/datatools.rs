@@ -1269,7 +1269,7 @@ impl Workbook {
             if after != before {
                 self.sheets[s].merges = after.clone();
                 self.record(Tx::Merges { sheet: s, before, after });
-                out.merges = Some(s);
+                out = out.join(Effect { merges: Some(s), ..Effect::default() });
             }
         }
         let (mut before, mut after) = (Vec::new(), Vec::new());
@@ -1287,11 +1287,11 @@ impl Workbook {
         for (i, valid, rules) in self.rewrite_rules(&|e, own| crate::cellshift::follow(e, own, own, step)) {
             if valid != self.sheets[i].valid {
                 self.record(Tx::Valid { sheet: i, before: valid, after: self.sheets[i].valid.clone() });
-                out.valid = Some(i);
+                out = out.join(Effect { valid: Some(i), ..Effect::default() });
             }
             if rules != self.sheets[i].rules {
                 self.record(Tx::Rules { sheet: i, before: rules, after: self.sheets[i].rules.clone() });
-                out.rules = Some(i);
+                out = out.join(Effect { rules: Some(i), ..Effect::default() });
             }
         }
         Ok(out)

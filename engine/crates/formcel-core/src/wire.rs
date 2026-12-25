@@ -53,6 +53,9 @@ pub fn encode_effect(e: &Effect, fx: FxOf, shown: &dyn Fn(usize, Addr) -> String
     if let Some(s) = e.objects {
         out.push_str(&format!("%\t{s}\n"));
     }
+    for (tag, s) in &e.also {
+        out.push_str(&format!("{tag}\t{s}\n"));
+    }
     if e.tables {
         out.push_str("*\n");
     }

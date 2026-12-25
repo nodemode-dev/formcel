@@ -442,6 +442,7 @@ pub struct Effect {
     pub valid: Option<usize>,
     pub tables: bool,
     pub objects: Option<usize>,
+    pub also: Vec<(char, usize)>,
 }
 
 fn moved_addr(sheet: usize, a: Addr, s: &Shift) -> Option<Addr> {
@@ -466,6 +467,14 @@ fn moved_addr(sheet: usize, a: Addr, s: &Shift) -> Option<Addr> {
 
 impl Effect {
     fn join(mut self, o: Effect) -> Effect {
+        for (tag, mine, theirs) in [('=', self.merges, o.merges), ('!', self.rules, o.rules), ('?', self.valid, o.valid)] {
+            if let (Some(a), Some(b)) = (mine, theirs) {
+                if a != b {
+                    self.also.push((tag, a));
+                }
+            }
+        }
+        self.also.extend(o.also);
         self.rules = o.rules.or(self.rules);
         self.tables |= o.tables;
         self.valid = o.valid.or(self.valid);
