@@ -53,6 +53,8 @@ import { Vba } from './vba';
 import { DataModelWindow } from './ui/datamodel';
 import { DataTypes } from './datatypes';
 import { keyHeaders, signedUrl } from './ui/window-key';
+import { actions, makeModal, type Modal } from './ui/modal';
+import { isDesktop, shell } from './ui/desktop';
 
 const LOCALES: [string, string][] = [['en-US', 'English (United States)'], ['en-GB', 'English (United Kingdom)'], ['de-DE', 'Deutsch (Deutschland)'], ['fr-FR', 'Francais (France)'], ['ja-JP', 'Japanese (Japan)'], ['es-ES', 'Espanol (Espana)'], ['it-IT', 'Italiano (Italia)'], ['pt-BR', 'Portugues (Brasil)'], ['nl-NL', 'Nederlands (Nederland)'], ['sv-SE', 'Svenska (Sverige)'], ['pl-PL', 'Polski (Polska)'], ['ru-RU', 'Russian (Russia)'], ['zh-CN', 'Chinese (China)'], ['ko-KR', 'Korean (Korea)']];
 
@@ -283,6 +285,7 @@ export class App {
   private reloadTimer = 0;
   private reloadRun: Promise<void> | null = null;
   private reloadAgain = false;
+  private leaveAsk: Modal | null = null;
   private tries = new Map<number, number>();
   private current = '';
   private currentRef = 'A1';
@@ -789,15 +792,68 @@ export class App {
     setCommandState('edit.redo', { enabled: () => this.canRedo });
     window.addEventListener('hashchange', () => void this.route());
     window.addEventListener('beforeunload', (e) => {
-      const unsaved = !!this.open && (this.pending.size > 0 || this.p.saveText.nodeValue === 'Saving' || this.p.save.dataset.state === 'error');
+      const typing = !!this.open && this.grid.editorMode() !== 'ready';
+      if (!isDesktop() && !typing && this.sendLeaving()) return;
+      const unsaved = !!this.open && (typing || this.pending.size > 0 || this.p.saveText.nodeValue === 'Saving' || this.p.save.dataset.state === 'error');
       this.flush();
       if (unsaved) e.preventDefault();
     });
+    if (isDesktop()) (window as Window & { __formcelCloseAsked?: () => void }).__formcelCloseAsked = () => void this.closeAsked();
     window.addEventListener('blur', () => this.flush());
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') this.flush();
     });
     this.ready = this.route().catch(() => undefined).then(() => this.homeLoaded);
+  }
+
+  private sendLeaving(): boolean {
+    const o = this.open;
+    if (!o) return true;
+    if (this.busy || this.stale === o.id || this.behind === o.id || this.p.save.dataset.state === 'error' || this.calc.style === 'r1c1') return false;
+    const bodies = [...this.pending].map(([sheet, m]) => ({ sheet, cells: [...m.values()], body: JSON.stringify({ sheet, cells: [...m.values()] }) }));
+    if (bodies.reduce((n, b) => n + new Blob([b.body]).size, 0) > 60_000) return false;
+    this.pending = new Map();
+    window.clearTimeout(this.timer);
+    const why = takeAction();
+    for (const [i, b] of bodies.entries()) {
+      const url = `/api/workbooks/${o.id}/cells${i === 0 && why ? `?why=${encodeURIComponent(why)}` : ''}`;
+      const sent = fetch(url, { method: 'POST', keepalive: true, headers: { ...identityHeaders(), ...keyHeaders(), 'content-type': 'application/json' }, body: b.body });
+      this.saving = Promise.all([this.saving, sent]).then(
+        ([, r]) => this.status(r.ok ? 'Saved' : 'Not saved', !r.ok),
+        () => keep(o.id, b.sheet, b.cells).then(() => this.keptOffline(o.id)),
+      );
+    }
+    const objects = this.charts.layer.unsaved;
+    this.charts.layer.flush();
+    return !objects;
+  }
+
+  private async closeAsked(): Promise<void> {
+    void shell('close_seen');
+    const o = this.open;
+    if (!o) {
+      void shell('close_now');
+      return;
+    }
+    const draft = this.grid.takeDraft();
+    const done = (async () => {
+      if (draft !== null) await this.grid.setActive(draft);
+      this.flush();
+      for (let last: Promise<void> | null = null; last !== this.saving; ) await (last = this.saving);
+      return !this.pending.size && this.p.save.dataset.state !== 'error' && !(await waiting(o.id));
+    })();
+    const saved = await Promise.race([done.catch(() => false), new Promise<boolean>((r) => window.setTimeout(() => r(false), 8000))]);
+    if (saved) {
+      void shell('close_now');
+      return;
+    }
+    if (!this.leaveAsk) {
+      this.leaveAsk = makeModal('Close without saving?');
+      const note = document.createElement('p');
+      note.textContent = 'Some changes are not saved yet. Closing now loses them.';
+      this.leaveAsk.body.append(note, actions('Close anyway', () => void shell('close_now'), () => this.leaveAsk?.close(), [], 'Keep open'));
+    }
+    this.leaveAsk.open();
   }
 
   private reload(): void {

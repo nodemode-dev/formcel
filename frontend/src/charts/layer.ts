@@ -395,7 +395,14 @@ export class ObjectLayer implements ObjectsHook {
   private persist(): void {
     window.clearTimeout(this.saveTimer);
     const sheet = this.sheetNo;
-    this.saveTimer = window.setTimeout(() => this.io.save(sheet, [...(this.all[sheet] ?? [])]), 250);
+    this.saveTimer = window.setTimeout(() => {
+      this.saveTimer = 0;
+      this.io.save(sheet, [...(this.all[sheet] ?? [])]);
+    }, 250);
+  }
+
+  get unsaved(): boolean {
+    return this.saveTimer !== 0;
   }
 
   flush(): void {
