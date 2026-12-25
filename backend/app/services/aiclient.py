@@ -3,6 +3,7 @@ import os
 import tempfile
 import threading
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -18,6 +19,23 @@ class NotConfigured(Exception):
 
 class ModelError(Exception):
     pass
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def open_keyed(req: urllib.request.Request, timeout: float):
+    return urllib.request.build_opener(_NoRedirect).open(req, timeout=timeout)
+
+
+def moved(e: urllib.error.HTTPError) -> str:
+    """What to say for a redirect answer, or "" for any other status."""
+    if not 300 <= e.code < 400:
+        return ""
+    target = urllib.parse.urljoin(e.url, e.headers.get("Location") or "")
+    return f"the address redirects to {urllib.parse.urlsplit(target).hostname}; set that address if it is right"
 
 
 def settings_path():
@@ -101,9 +119,11 @@ def endpoint() -> dict:
 def post(url: str, headers: dict, body: dict) -> dict:
     req = urllib.request.Request(url, json.dumps(body).encode(), {"Content-Type": "application/json", **headers}, method="POST")
     try:
-        with urllib.request.urlopen(req, timeout=60) as r:
+        with open_keyed(req, 60) as r:
             return json.loads(r.read(8 * 1024 * 1024))
     except urllib.error.HTTPError as e:
+        if moved(e):
+            raise ModelError(f"the model endpoint: {moved(e)}")
         raise ModelError(f"the model endpoint answered {e.code}: {e.read(300).decode('utf-8', 'replace')}")
     except (urllib.error.URLError, OSError, ValueError) as e:
         raise ModelError(f"the model endpoint could not be reached: {e}")
