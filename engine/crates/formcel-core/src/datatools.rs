@@ -289,7 +289,7 @@ impl Workbook {
         for (from, to) in moves {
             let raw = self.input(sheet, *from);
             let raw = if offset && raw.starts_with('=') { offset_text(&raw, i64::from(to.row) - i64::from(from.row), i64::from(to.col) - i64::from(from.col)) } else { raw };
-            edits.push((*to, raw));
+            edits.push((*to, self.mark(sheet, *from, raw)));
             let style = self.styles.get(&(sheet, *from)).map(|s| s.0.clone()).unwrap_or_default();
             let code = self.codes.get(&(sheet, *from)).map(|c| c.0.clone()).unwrap_or_default();
             formats.push((*to, Some(style), Some(code)));
@@ -332,7 +332,7 @@ impl Workbook {
         for ((sh, ad), f) in &self.formulas {
             if let Some(mut ast) = f.ast.clone() {
                 if crate::cellshift::remap(&mut ast, &names[*sh], &target, b) {
-                    per[*sh].push((*ad, format!("={}", crate::formula::to_text(&ast))));
+                    per[*sh].push((*ad, self.mark(*sh, *ad, format!("={}", crate::formula::to_text(&ast)))));
                 }
             }
         }
@@ -1006,7 +1006,7 @@ impl Workbook {
                 }
                 out.extend(&hay[pos..]);
             }
-            let raw = if formulas || (typed && !out.starts_with('=')) { out } else { quote(&out) };
+            let raw = if formulas || (typed && !out.starts_with('=')) { self.mark(s, ad, out) } else { quote(&out) };
             match by_sheet.iter_mut().find(|e| e.0 == s) {
                 Some(e) => e.1.push((ad, raw)),
                 None => by_sheet.push((s, vec![(ad, raw)])),
@@ -1176,6 +1176,7 @@ impl Workbook {
                             continue;
                         }
                     }
+                    let raw = self.mark(if op.is_empty() || op == "none" { ss } else { sheet }, if op.is_empty() || op == "none" { from } else { to }, raw);
                     edits.push((to, raw));
                 }
                 if matches!(what.as_str(), "all" | "formats" | "") {

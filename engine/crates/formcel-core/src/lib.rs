@@ -50,6 +50,7 @@ pub use store::{Dir, Store};
 pub const HISTORY_LIMIT: usize = 500;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const KEPT: char = '\u{2}';
 pub const MAX_ROWS: u32 = 1_048_576;
 pub const MAX_COLS: u32 = 16_384;
 
@@ -912,9 +913,9 @@ impl Workbook {
         let mut tx = Vec::with_capacity(edits.len());
         let mut seeds = Vec::with_capacity(edits.len());
         for (a, raw) in edits {
-            let before = self.input(sheet, *a);
+            let before = self.keyed(sheet, *a);
             self.set_raw(sheet, *a, raw);
-            let after = self.input(sheet, *a);
+            let after = self.keyed(sheet, *a);
             if before != after {
                 tx.push(Change { sheet, addr: *a, before, after });
             }
@@ -1006,7 +1007,7 @@ impl Workbook {
         let quoted = matches!(v, Some(Value::Text(s)) if s.starts_with(['\'', '=']) || !matches!(Value::parse_input(s), Value::Text(_)));
         let raw = self.formula_text(sheet, a).or_else(|| ((code.is_some() || quoted || self.fmts.contains_key(&(sheet, a))) && !self.spilled.contains_key(&(sheet, a))).then(|| self.input(sheet, a)).filter(|s| !s.is_empty()));
         let color = code.zip(v).and_then(|(c, v)| c.1.render(v)).and_then(|(_, col)| col).map(fmtcode::Color::rgb);
-        (raw, num, color, self.has_link(sheet, a))
+        (raw, num, color, self.has_link(sheet, a), self.is_kept(sheet, a))
     }
 
     pub fn format_code(&self, sheet: usize, a: Addr) -> Option<String> {
@@ -1248,6 +1249,54 @@ impl Workbook {
         }
     }
 
+    pub fn is_kept(&self, sheet: usize, a: Addr) -> bool {
+        let k = (sheet, a);
+        if self.spilled.contains_key(&k) || self.code_of(&k).is_none_or(|c| c.1.class() != fmtcode::Class::Text) {
+            return false;
+        }
+        self.formulas.contains_key(&k) || matches!(self.sheets.get(sheet).and_then(|s| s.cells.get(a)), Some(Value::Number(_) | Value::Bool(_) | Value::Error(_)))
+    }
+
+    pub(crate) fn mark(&self, sheet: usize, a: Addr, raw: String) -> String {
+        if !raw.is_empty() && self.is_kept(sheet, a) {
+            format!("{KEPT}{raw}")
+        } else {
+            raw
+        }
+    }
+
+    pub(crate) fn keyed(&self, sheet: usize, a: Addr) -> String {
+        self.mark(sheet, a, self.input(sheet, a))
+    }
+
+    pub fn kept(&self, sheet: usize) -> Vec<Addr> {
+        let mut out: Vec<Addr> = self.codes.keys().chain(self.styles.keys()).filter(|(s, a)| *s == sheet && self.is_kept(*s, *a)).map(|k| k.1).collect();
+        out.sort_by_key(|a| (a.row, a.col));
+        out.dedup();
+        out
+    }
+
+    pub fn load_kept(&mut self, sheet: usize, cells: &[Addr]) -> Result<usize, EngineError> {
+        for a in cells {
+            self.check(sheet, *a)?;
+        }
+        let mut n = 0;
+        for a in cells {
+            if self.formulas.contains_key(&(sheet, *a)) {
+                continue;
+            }
+            if let Some(Value::Text(t)) = self.sheets[sheet].cells.get(*a) {
+                let raw = format!("{KEPT}{t}");
+                self.set_raw(sheet, *a, &raw);
+                n += 1;
+            }
+        }
+        if n > 0 {
+            self.recalc_all();
+        }
+        Ok(n)
+    }
+
     pub fn formula_text(&self, sheet: usize, a: Addr) -> Option<String> {
         if let Some(t) = self.array_formula(sheet, a) {
             return Some(t);
@@ -1321,7 +1370,8 @@ impl Workbook {
     fn set_raw(&mut self, sheet: usize, a: Addr, raw: &str) {
         let k = (sheet, a);
         self.spilled.remove(&k);
-        let as_text = self.code_of(&k).is_some_and(|c| c.1.class() == fmtcode::Class::Text);
+        let (raw, forced) = raw.strip_prefix(KEPT).map_or((raw, false), |r| (r, true));
+        let as_text = !forced && self.code_of(&k).is_some_and(|c| c.1.class() == fmtcode::Class::Text);
         if as_text {
             if self.formulas.remove(&k).is_some() {
                 self.graph.remove(&k);
@@ -1663,7 +1713,7 @@ impl Workbook {
             self.sheets[s.sheet].filter = shift_span(f.area, s).map(|area| f.shifted(area, s.rows, &index));
         }
         self.unspill_all();
-        let lost: HashMap<Addr, String> = self.formulas.iter().filter(|((sh, a), _)| *sh == s.sheet && moved(*a).is_none()).map(|((_, a), f)| (*a, f.text())).collect();
+        let lost: HashMap<Addr, String> = self.formulas.iter().filter(|((sh, a), _)| *sh == s.sheet && moved(*a).is_none()).map(|((_, a), f)| (*a, self.mark(s.sheet, *a, f.text()))).collect();
         let target = self.sheets[s.sheet].name.clone();
         let names = self.sheet_names();
         let mut rewritten = Vec::new();
@@ -1698,7 +1748,17 @@ impl Workbook {
             }
         }
         self.shift_arrays(s);
-        let dropped = values.into_iter().map(|(a, v)| (a, lost.get(&a).cloned().unwrap_or_else(|| self.const_text(s.sheet, a, &v)))).collect();
+        let dropped = values
+            .into_iter()
+            .map(|(a, v)| {
+                let text = lost.get(&a).cloned().unwrap_or_else(|| {
+                    let text = self.const_text(s.sheet, a, &v);
+                    let typed = !matches!(v, Value::Text(_) | Value::Empty) && self.code_of(&(s.sheet, a)).is_some_and(|c| c.1.class() == fmtcode::Class::Text);
+                    if typed { format!("{KEPT}{text}") } else { text }
+                });
+                (a, text)
+            })
+            .collect();
         let fmts: Vec<(Key, Fmt)> = self.fmts.iter().filter(|((sh, _), _)| *sh == s.sheet).map(|(k, f)| (*k, *f)).collect();
         for (k, _) in &fmts {
             self.fmts.remove(k);
@@ -2184,7 +2244,7 @@ impl Workbook {
                 self.apply_chips(&lost.chips, false);
                 let restored = self.apply_formats(&lost.codes, false).join(self.apply_styles(&lost.styles, false));
                 for (s, a, raw) in rewritten {
-                    self.set_raw(*s, *a, raw);
+                    self.set_raw(*s, *a, &format!("{KEPT}{raw}"));
                 }
                 for (a, raw) in dropped {
                     self.set_raw(shift.sheet, *a, raw);

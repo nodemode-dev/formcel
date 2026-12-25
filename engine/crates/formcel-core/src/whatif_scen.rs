@@ -35,7 +35,7 @@ impl Workbook {
         table.push(std::iter::once("Current Values".to_string()).chain(results.iter().map(|c| value_raw(&self.val((src, *c))))).collect());
         for s in &scenarios {
             let sets: Vec<(Key, String)> = s.cells.iter().map(|(ad, raw)| ((src, *ad), raw.clone())).collect();
-            let orig: Vec<(Key, String)> = s.cells.iter().map(|(ad, _)| ((src, *ad), self.input(src, *ad))).collect();
+            let orig: Vec<(Key, String)> = s.cells.iter().map(|(ad, _)| ((src, *ad), self.keyed(src, *ad))).collect();
             self.temp(&sets);
             table.push(std::iter::once(s.name.clone()).chain(results.iter().map(|c| value_raw(&self.val((src, *c))))).collect());
             self.temp(&orig);

@@ -90,6 +90,17 @@ impl Workbook {
     }
 
     #[pyo3(signature = (sheet = 0))]
+    fn kept(&self, sheet: usize) -> Vec<(u32, u32)> {
+        self.inner.kept(sheet).into_iter().map(|a| (a.row, a.col)).collect()
+    }
+
+    #[pyo3(signature = (cells, sheet = 0))]
+    fn load_kept(&mut self, cells: Vec<(u32, u32)>, sheet: usize) -> PyResult<usize> {
+        let list: Vec<Addr> = cells.into_iter().map(|(row, col)| Addr { row, col }).collect();
+        self.inner.load_kept(sheet, &list).map_err(|e| PyValueError::new_err(e.to_string()))
+    }
+
+    #[pyo3(signature = (sheet = 0))]
     fn cells(&self, sheet: usize) -> PyResult<Vec<(u32, u32, String)>> {
         let cells = self.inner.inputs(sheet).map_err(|e| PyValueError::new_err(e.to_string()))?;
         Ok(cells.into_iter().map(|(a, t)| (a.row, a.col, t)).collect())

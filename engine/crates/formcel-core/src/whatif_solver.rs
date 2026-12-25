@@ -162,7 +162,7 @@ impl Workbook {
                 Value::Empty => 0.0,
                 _ => return Err(format!("Variable cell {} holds text; Solver needs numbers.", to_a1(k.1))),
             });
-            orig_raw.push((*k, self.input(k.0, k.1)));
+            orig_raw.push((*k, self.keyed(k.0, k.1)));
         }
         let obj_orig = self.numval(p.obj);
         let hint = a[6].as_str();
