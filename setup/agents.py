@@ -52,6 +52,7 @@ LOOKUP_REL = "backend/app/services/agent_lookup.py"
 LOOKUP_HASHES = {
     "1.1.0": "313fcd40541199c920314516026a0b225aeb4915e9a5dc26bf51d1ba05f1da8e",
     "1.2.0": "83cce4f6826747d70ade7f0340e69602187ca27b8e386e0f913ac06b5bfd911b",
+    "1.2.1": "bce3913411bb91e0d789bd8d118338378564fb5e3944fab4a1110ef35f0a4ea9",
 }
 
 
