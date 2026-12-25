@@ -9,6 +9,7 @@ from collections import deque
 from pathlib import Path
 
 from .. import config
+from . import agent_lookup
 
 try:
     if os.name == "nt":
@@ -153,6 +154,8 @@ def open_session(cwd: str | None = None, cols: int = 100, rows: int = 30, title:
         raise FileNotFoundError(f"There is no folder {where}.")
     sid = uuid.uuid4().hex[:12]
     shells = sum(1 for s in SESSIONS.values() if s.kind == "shell")
+    if kind == "shell":
+        env = agent_lookup.shell_env(env or base_env())
     session = Session(sid, title or f"Terminal {shells + 1}", where, None, kind, argv, env)
     if banner:
         session.keep(banner)
