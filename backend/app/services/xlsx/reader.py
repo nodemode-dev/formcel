@@ -75,7 +75,7 @@ def _value(cell, epoch, notes: Counter) -> str | None:
     if cell.data_type == "e":
         return str(v)
     s = str(v)
-    return s if "@" in (cell.number_format or "") or reads_as_text(s) else "'" + s
+    return s if cell.number_format == "@" or reads_as_text(s) else "'" + s
 
 
 def _axis(dims, px_of, default_px: int | None, upto: int, notes: Counter) -> dict:
