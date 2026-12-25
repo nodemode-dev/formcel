@@ -518,6 +518,7 @@ enum Tx {
     Records(Vec<records::RecChange>),
     WhatIf { before: Vec<String>, after: Vec<String> },
     Arrays { before: Vec<(Key, (u32, u32))>, after: Vec<(Key, (u32, u32))> },
+    Names { before: Vec<(String, Expr)>, after: Vec<(String, Expr)> },
 }
 
 #[derive(Debug)]
@@ -935,9 +936,9 @@ impl Workbook {
         let mut tx = Vec::with_capacity(edits.len());
         let mut seeds = Vec::with_capacity(edits.len());
         for (a, raw) in edits {
-            let before = self.keyed(sheet, *a);
+            let before = self.step_text(sheet, *a);
             self.set_raw(sheet, *a, raw);
-            let after = self.keyed(sheet, *a);
+            let after = self.step_text(sheet, *a);
             if before != after {
                 tx.push(Change { sheet, addr: *a, before, after });
             }
@@ -1294,6 +1295,16 @@ impl Workbook {
 
     pub(crate) fn keyed(&self, sheet: usize, a: Addr) -> String {
         self.mark(sheet, a, self.input(sheet, a))
+    }
+
+    pub(crate) fn step_text(&self, sheet: usize, a: Addr) -> String {
+        let text = self.input(sheet, a);
+        let typed = self.formulas.contains_key(&(sheet, a)) || matches!(self.sheets.get(sheet).and_then(|s| s.cells.get(a)), Some(Value::Number(_) | Value::Bool(_) | Value::Error(_)));
+        if typed && !text.is_empty() {
+            format!("{KEPT}{text}")
+        } else {
+            text
+        }
     }
 
     pub fn kept(&self, sheet: usize) -> Vec<Addr> {
@@ -1741,7 +1752,7 @@ impl Workbook {
             self.sheets[s.sheet].filter = shift_span(f.area, s).map(|area| f.shifted(area, s.rows, &index));
         }
         self.unspill_all();
-        let lost: HashMap<Addr, String> = self.formulas.iter().filter(|((sh, a), _)| *sh == s.sheet && moved(*a).is_none()).map(|((_, a), f)| (*a, self.mark(s.sheet, *a, f.text()))).collect();
+        let lost: HashMap<Addr, String> = self.formulas.iter().filter(|((sh, a), _)| *sh == s.sheet && moved(*a).is_none()).map(|((_, a), f)| (*a, format!("{KEPT}{}", f.text()))).collect();
         let target = self.sheets[s.sheet].name.clone();
         let names = self.sheet_names();
         let mut rewritten = Vec::new();
@@ -1781,8 +1792,7 @@ impl Workbook {
             .map(|(a, v)| {
                 let text = lost.get(&a).cloned().unwrap_or_else(|| {
                     let text = self.const_text(s.sheet, a, &v);
-                    let typed = !matches!(v, Value::Text(_) | Value::Empty) && self.code_of(&(s.sheet, a)).is_some_and(|c| c.1.class() == fmtcode::Class::Text);
-                    if typed { format!("{KEPT}{text}") } else { text }
+                    if matches!(v, Value::Text(_) | Value::Empty) { text } else { format!("{KEPT}{text}") }
                 });
                 (a, text)
             })
@@ -2219,6 +2229,16 @@ impl Workbook {
                 Effect::default()
             }
             Tx::Arrays { before, after } => self.replay_arrays(before, after, forward),
+            Tx::Names { before, after } => {
+                for (key, e) in if forward { after } else { before } {
+                    if let Some(n) = self.names.get_mut(key) {
+                        n.1 = e.clone();
+                    }
+                }
+                self.graph.built = false;
+                let cells = self.recalc_all();
+                Effect { cells, names: true, ..Effect::default() }
+            }
             Tx::Tables { before, after } => {
                 self.tables = if forward { after.clone() } else { before.clone() };
                 self.graph.built = false;

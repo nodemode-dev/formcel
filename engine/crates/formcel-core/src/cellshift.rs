@@ -1,4 +1,4 @@
-use crate::formula::{shift_index, shift_span, walk_mut, Area, Expr, RefKind};
+use crate::formula::{shift_index, shift_span, walk_mut, Area, CellRef, Expr, RefKind};
 use crate::{ErrKind, MAX_COLS, MAX_ROWS};
 
 #[derive(Clone, Copy)]
@@ -25,6 +25,52 @@ impl Block {
     fn band(&self) -> (u32, u32) {
         if self.vertical { (self.area.c0, self.area.c1) } else { (self.area.r0, self.area.r1) }
     }
+}
+
+pub struct Move<'a> {
+    pub from: &'a str,
+    pub to: &'a str,
+    pub area: Area,
+    pub rows: i64,
+    pub cols: i64,
+}
+
+pub fn follow(e: &mut Expr, own: &str, now: &str, m: &Move) -> bool {
+    let mut changed = false;
+    walk_mut(e, &mut |node| {
+        let Expr::Ref(sheet, kind) = node else { return };
+        let a = kind.area();
+        let moved = sheet.as_deref().unwrap_or(own).eq_ignore_ascii_case(m.from) && a.r0 >= m.area.r0 && a.r1 <= m.area.r1 && a.c0 >= m.area.c0 && a.c1 <= m.area.c1;
+        if !moved {
+            if sheet.is_none() && !own.eq_ignore_ascii_case(now) {
+                *sheet = Some(own.to_string());
+                changed = true;
+            }
+            return;
+        }
+        let row = |r: u32| (i64::from(r) + m.rows) as u32;
+        let col = |c: u32| (i64::from(c) + m.cols) as u32;
+        let cell = |mut c: CellRef| {
+            c.row = row(c.row);
+            c.col = col(c.col);
+            c
+        };
+        let next = match *kind {
+            RefKind::Cell(c) => RefKind::Cell(cell(c)),
+            RefKind::Area(x, y) => RefKind::Area(cell(x), cell(y)),
+            RefKind::Cols(x, xa, y, ya) => RefKind::Cols(col(x), xa, col(y), ya),
+            RefKind::Rows(x, xa, y, ya) => RefKind::Rows(row(x), xa, row(y), ya),
+        };
+        if next != *kind {
+            *kind = next;
+            changed = true;
+        }
+        if !m.from.eq_ignore_ascii_case(m.to) {
+            *sheet = (sheet.is_some() || !now.eq_ignore_ascii_case(m.to)).then(|| m.to.to_string());
+            changed = true;
+        }
+    });
+    changed
 }
 
 pub fn remap(e: &mut Expr, own: &str, target: &str, b: Block) -> bool {

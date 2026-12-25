@@ -774,9 +774,9 @@ impl Workbook {
     }
 
     fn set_cell_logged(&mut self, sheet: usize, at: Addr, raw: &str) {
-        let before = self.keyed(sheet, at);
+        let before = self.step_text(sheet, at);
         self.set_raw(sheet, at, raw);
-        let after = self.keyed(sheet, at);
+        let after = self.step_text(sheet, at);
         if before != after {
             self.record(Tx::Cells(vec![crate::Change { sheet, addr: at, before, after }]));
         }
@@ -836,8 +836,8 @@ impl Workbook {
             }
         }
         for c in &mut moved {
-            c.before = self.mark(c.sheet, c.addr, std::mem::take(&mut c.before));
-            c.after = self.mark(c.sheet, c.addr, std::mem::take(&mut c.after));
+            c.before.insert(0, crate::KEPT);
+            c.after.insert(0, crate::KEPT);
         }
         let keys = moved.iter().map(|c| (c.sheet, c.addr)).collect();
         if !moved.is_empty() {
