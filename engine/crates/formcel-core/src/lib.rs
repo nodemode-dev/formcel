@@ -2084,10 +2084,21 @@ impl Workbook {
         self.guard(if rows { "insert_rows" } else { "insert_cols" }, sheet, formula::Area::default()).map_err(EngineError::Protected)?;
         let shift = Shift { sheet, rows, at, delta: i64::from(n) };
         self.check_shift_arrays(shift).map_err(EngineError::Protected)?;
+        let last = self.sheets[sheet].cells.extent().map(|e| if rows { e.row } else { e.col });
+        if last.is_some_and(|i| i >= at && i64::from(i) + i64::from(n) >= i64::from(limit)) {
+            return Err(self.no_room(rows));
+        }
         let (dropped, rewritten, lost) = self.do_shift(shift);
         self.inherit(shift);
         self.record(Tx::Shift { shift, dropped, rewritten, lost: Box::new(lost) });
         Ok(shift)
+    }
+
+    fn no_room(&mut self, rows: bool) -> EngineError {
+        let what = if rows { "rows" } else { "columns" };
+        let msg = format!("Nothing was inserted: filled cells would be pushed off the sheet. Clear the last {what} first.");
+        self.wprot.refusal.clone_from(&msg);
+        EngineError::Protected(msg)
     }
 
     pub fn delete(&mut self, sheet: usize, rows: bool, at: u32, n: u32) -> Result<Shift, EngineError> {

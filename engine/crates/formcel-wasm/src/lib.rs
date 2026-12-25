@@ -207,6 +207,7 @@ pub extern "C" fn fc_shift(id: u32, sheet: u32, rows: u32, at: u32, n: u32, inse
     let r = with_book(id, |wb| if insert != 0 { wb.insert(sheet as usize, rows != 0, at, n) } else { wb.delete(sheet as usize, rows != 0, at, n) });
     match r {
         Some(Ok(s)) => emit(&wire::encode_shift(&s)) as i32,
+        Some(Err(formcel_core::EngineError::Protected(_))) => -9,
         _ => -1,
     }
 }

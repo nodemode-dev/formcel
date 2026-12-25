@@ -1046,7 +1046,7 @@ impl Workbook {
                     moves.push((ad, t));
                     clears.push(ad);
                 }
-                Some(_) => clears.push(ad),
+                Some(_) => return Err(self.no_room(vertical)),
                 None if !insert && inside => clears.push(ad),
                 None => {}
             }
