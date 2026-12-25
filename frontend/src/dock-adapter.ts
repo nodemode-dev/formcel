@@ -55,7 +55,7 @@ export function formcelDock(firstRun: () => boolean): DockAdapter<Extra> {
       storage: { key: DOCK_KEY, legacy: jsonLegacy(['formcel.terminal'], true) },
       sizes: { minHeight: 120, maxHeightShare: 0.7, defaultHeight: 280, minWidth: 320, maxWidthShare: 0.6, defaultWidth: 440 },
     },
-    isDockChord: (e) => (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.code === 'KeyJ' && !e.repeat && !document.querySelector('.fc-modal:not([hidden])'),
+    isDockChord: (e) => (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.code === 'KeyJ' && !document.querySelector('.fc-modal:not([hidden])'),
     chordLabel: () => `${isMac ? 'Cmd' : 'Ctrl'}+J`,
     passKey: (e) => (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key === ',',
     tabs: () => (onAndroid() ? { builtin: [], own: [assistantTab, ollamaTab, termuxTab] } : { builtin: ['chat', 'shell', 'claude', 'codex', 'opencode', 'grok', 'cursor', 'antigravity', 'ollama'], own: [assistantTab] }),
