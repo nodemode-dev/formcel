@@ -31,7 +31,11 @@ export function connectBridge(): void {
   const open = (): void => {
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
     const ws = presentKey(new WebSocket(`${proto}://${location.host}/api/live`));
-    outsideAgents.channel((message) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message)); });
+    outsideAgents.channel((message) => {
+      if (ws.readyState !== WebSocket.OPEN) return false;
+      ws.send(JSON.stringify(message));
+      return true;
+    });
     ws.onopen = () => { delay = 500; void api('PUT', '/api/commands', listCommands()).catch(() => undefined); };
     ws.onmessage = async (ev) => {
       let msg: { t?: string; id?: string; command?: string; params?: Record<string, unknown> };
