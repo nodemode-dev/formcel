@@ -108,7 +108,7 @@ impl Value {
                 }
             }
         }
-        let plain = t.replace(',', "");
+        let plain = ungroup(t);
         if let Ok(n) = plain.parse::<f64>() {
             if n.is_finite() {
                 return Value::Number(n);
@@ -286,6 +286,17 @@ impl Formula {
             Some(e) => format!("={}", formula::to_text(e)),
             None => format!("={}", self.src),
         }
+    }
+}
+
+fn ungroup(t: &str) -> String {
+    let body = t.trim_start_matches(['-', '+', '$']);
+    let int = body.split(['.', '%', 'e', 'E']).next().unwrap_or_default().trim_end();
+    let grouped = int.split(',').enumerate().all(|(i, p)| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()) && if i == 0 { p.len() <= 3 } else { p.len() == 3 });
+    if int.contains(',') && grouped && !body[int.len()..].contains(',') {
+        t.replace(',', "")
+    } else {
+        t.to_string()
     }
 }
 
