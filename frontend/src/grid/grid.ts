@@ -3766,19 +3766,21 @@ export class Grid {
     this.select(top, left, Math.min(MAX_ROWS - 1, top + rows - 1), Math.min(MAX_COLS - 1, left + cols - 1));
   }
 
-  private async moveCells(sheet: number, area: string, row: number, col: number): Promise<void> {
-    await this.applyEffect(await this.engine.tool(this.book, sheet, 'movecells', area, String(row), String(col), String(this.sheet)));
+  private async moveCells(sheet: number, area: string, row: number, col: number, to = this.sheet): Promise<void> {
+    await this.applyEffect(await this.engine.tool(this.book, sheet, 'movecells', area, String(row), String(col), String(to)));
     await this.refreshHistory();
   }
 
   private async moveCut(src: NonNullable<Grid['copied']>, cleared: boolean): Promise<void> {
-    const [row, col] = [this.ar, this.ac];
+    const [row, col, to] = [this.ar, this.ac, this.sheet];
     if (cleared) await this.undo();
     try {
-      await this.moveCells(src.sheet, `${src.r0},${src.c0},${src.r0 + src.h - 1},${src.c0 + src.w - 1}`, row, col);
+      await this.moveCells(src.sheet, `${src.r0},${src.c0},${src.r0 + src.h - 1},${src.c0 + src.w - 1}`, row, col, to);
     } catch (err) {
       if (cleared) await this.redo();
       throw err;
+    } finally {
+      if (this.sheet !== to) this.show(this.book, to, this.events.onSheet(to));
     }
     this.copied = null;
     this.select(row, col, Math.min(MAX_ROWS - 1, row + src.h - 1), Math.min(MAX_COLS - 1, col + src.w - 1));
