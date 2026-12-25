@@ -249,7 +249,7 @@ export class Grid {
     book: number;
     cut: boolean;
     kept: Set<number>;
-    after?: { revision: number; cleared: boolean; sheets: string };
+    after?: { revision: number; step: number; cleared: boolean; sheets: string };
   } | null = null;
   private revision = 0;
   private overlay: ((ctx: CanvasRenderingContext2D, box: (r0: number, c0: number, r1: number, c1: number) => [number, number, number, number]) => void) | null = null;
@@ -3621,7 +3621,7 @@ export class Grid {
         }
         if (this.book !== book || this.sheet !== sheet) return;
         const cleared = await this.clearSelection(s);
-        if (this.copied?.cut) this.copied.after = { revision: this.revision, cleared, sheets: (await this.engine.sheetNames(book)).join('\n') };
+        if (this.copied?.cut) this.copied.after = { revision: this.revision, step: await this.engine.undoMark(book), cleared, sheets: (await this.engine.sheetNames(book)).join('\n') };
       });
     });
 
@@ -3693,7 +3693,7 @@ export class Grid {
     const src = this.copied;
     if (!src || this.book < 0) return;
     const after = src.after;
-    if (after && kind === 'all' && !transpose && src.book === this.book && after.revision === this.revision && after.sheets === (await this.engine.sheetNames(this.book)).join('\n')) {
+    if (after && kind === 'all' && !transpose && src.book === this.book && after.revision === this.revision && after.step === (await this.engine.undoMark(this.book)) && after.sheets === (await this.engine.sheetNames(this.book)).join('\n')) {
       await this.moveCut(src, after.cleared);
       return;
     }
