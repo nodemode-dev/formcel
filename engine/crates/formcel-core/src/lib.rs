@@ -379,6 +379,7 @@ struct Lost {
     chips: Vec<(Key, Option<String>, Option<String>)>,
     objects: Vec<objects::Anchor>,
     names: Vec<(String, Expr, String)>,
+    other_rules: Vec<(usize, Vec<valid::Validation>, Vec<cf::Rule>)>,
 }
 
 pub type Changed = Vec<(usize, Addr, Value)>;
@@ -866,6 +867,8 @@ impl Workbook {
             formula::rename_refs(e, &old, name);
         }
         self.rekey_sheet_names(&old, name);
+        self.rewrite_rules(&|e, _| formula::rename_refs(e, &old, name));
+        self.clear_history();
         self.graph.built = false;
         self.recalc_all();
         Ok(())
@@ -1667,6 +1670,8 @@ impl Workbook {
                 lost_fmt.names.push((key.clone(), before, formula::to_text(e)));
             }
         }
+        lost_fmt.other_rules = self.rewrite_rules(&|e, own| formula::shift_refs(e, own, &target, s.rows, s.at, s.delta));
+        lost_fmt.other_rules.retain(|r| r.0 != s.sheet);
         self.graph.built = false;
         let values = self.sheets[s.sheet].cells.shift(s.rows, s.at, s.delta);
         let on_sheet: Vec<Key> = self.formulas.keys().filter(|(sh, _)| *sh == s.sheet).copied().collect();
@@ -1845,6 +1850,24 @@ impl Workbook {
         Ok(out)
     }
 
+    fn write_formatted(&mut self, sheet: usize, formats: &[(Addr, Option<String>, Option<String>)], edits: &[(Addr, String)]) -> Result<Effect, EngineError> {
+        for (a, _) in edits {
+            self.check(sheet, *a)?;
+        }
+        let spots: Vec<(u32, u32)> = edits.iter().map(|(a, _)| (a.row, a.col)).collect();
+        if let Err(m) = self.guard_cells(sheet, &spots).and_then(|()| self.guard_arrays(sheet, edits)) {
+            self.wprot.refusal.clone_from(&m);
+            return Err(EngineError::Protected(m));
+        }
+        let mut out = self.put_formats(sheet, formats)?;
+        let again = (!out.formats.is_empty() || !out.styles.is_empty()).then(|| self.undo.last().cloned()).flatten();
+        out = out.join(Effect { cells: self.apply(sheet, edits)?, ..Effect::default() });
+        if let Some(t) = again {
+            self.record(t);
+        }
+        Ok(out)
+    }
+
     fn inherit(&mut self, s: Shift) {
         if s.delta <= 0 || s.at == 0 {
             return;
@@ -1906,6 +1929,49 @@ impl Workbook {
             }
         }
         self.rekey_arrays(&map);
+        self.tables.retain_mut(|t| map(t.sheet).map(|n| t.sheet = n).is_some());
+        self.pivots.retain_mut(|p| map(p.sheet).zip(map(p.src_sheet)).map(|(n, src)| (p.sheet, p.src_sheet) = (n, src)).is_some());
+        self.whatif.tables.retain_mut(|t| map(t.sheet).map(|n| t.sheet = n).is_some());
+        self.whatif.scenarios.retain_mut(|t| map(t.sheet).map(|n| t.sheet = n).is_some());
+        self.whatif.models.retain_mut(|m| map(m.0).map(|n| m.0 = n).is_some());
+        self.whatif.last = None;
+    }
+
+    fn rewrite_rules(&mut self, edit: &dyn Fn(&mut Expr, &str) -> bool) -> Vec<(usize, Vec<valid::Validation>, Vec<cf::Rule>)> {
+        let mut before = Vec::new();
+        for (i, s) in self.sheets.iter_mut().enumerate() {
+            let old = (i, s.valid.clone(), s.rules.clone());
+            let own = s.name.clone();
+            let text = |t: &mut String, always: bool| {
+                let body = match t.trim_start().strip_prefix('=') {
+                    Some(x) => x,
+                    None if always => t.as_str(),
+                    None => return,
+                };
+                let Some(mut e) = formula::parse(body) else { return };
+                if edit(&mut e, &own) {
+                    *t = format!("={}", formula::to_text(&e));
+                }
+            };
+            for v in &mut s.valid {
+                text(&mut v.a, false);
+                text(&mut v.b, false);
+            }
+            for r in &mut s.rules {
+                match &mut r.kind {
+                    cf::Kind::Formula(f) => text(f, true),
+                    cf::Kind::Cell { a, b, .. } => {
+                        text(a, false);
+                        text(b, false);
+                    }
+                    _ => {}
+                }
+            }
+            if old.1 != s.valid || old.2 != s.rules {
+                before.push(old);
+            }
+        }
+        before
     }
 
     pub fn insert(&mut self, sheet: usize, rows: bool, at: u32, n: u32) -> Result<Shift, EngineError> {
@@ -2097,6 +2163,10 @@ impl Workbook {
                 self.sheets[shift.sheet].filter = lost.filter.clone();
                 self.sheets[shift.sheet].valid = lost.valid.clone();
                 self.sheets[shift.sheet].objects = lost.objects.clone();
+                for (i, valid, rules) in &lost.other_rules {
+                    self.sheets[*i].valid = valid.clone();
+                    self.sheets[*i].rules = rules.clone();
+                }
                 self.tables = lost.tables.clone();
                 self.graph.built = false;
                 self.apply_links(&lost.links, false);

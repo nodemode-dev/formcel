@@ -303,8 +303,7 @@ impl Workbook {
                 marks.push(((sheet, *c), None, None));
             }
         }
-        let mut out = Effect { cells: self.apply(sheet, &edits)?, ..Effect::default() };
-        out = out.join(self.put_formats(sheet, &formats)?);
+        let mut out = self.write_formatted(sheet, &formats, &edits)?;
         let links: Vec<_> = marks.iter().filter_map(|(k, after, _)| {
             let before = self.links.get(k).cloned();
             (before != *after).then(|| (*k, before, after.clone()))

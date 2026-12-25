@@ -286,8 +286,7 @@ impl Workbook {
             }
         }
         let mark = self.undo_mark();
-        let mut out = Effect { cells: self.apply(sheet, &edits)?, ..Effect::default() };
-        out = out.join(self.put_formats(sheet, &formats)?);
+        let mut out = self.write_formatted(sheet, &formats, &edits)?;
         let changes: Vec<_> = links_after.into_iter().filter_map(|(k, after)| {
             let before = self.links.get(&k).cloned();
             (before != after).then_some((k, before, after))
