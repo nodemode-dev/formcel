@@ -13,6 +13,7 @@ use engine_start::{Failure, Heard, Tail};
 use engine_watch::Seen;
 
 mod ask;
+mod close_guard;
 #[cfg(target_os = "linux")]
 mod desktop_entry;
 mod engine_start;
@@ -292,7 +293,9 @@ fn open_main(app: &tauri::AppHandle, port: u16, key: Option<String>) -> bool {
     let builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
     let builder = builder.on_page_load(|window, payload| {
         ui_scale::apply(window.as_ref());
-        if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
+        let finished = matches!(payload.event(), tauri::webview::PageLoadEvent::Finished);
+        close_guard::page_load(window.app_handle(), finished);
+        if finished {
             traffic_lights::place(&window.as_ref().window());
         }
     });
@@ -316,6 +319,7 @@ fn main() {
     let app = builder
         .plugin(tauri_plugin_single_instance::init(|app, args, cwd| open_files::second_start(app, args, &cwd)))
         .on_window_event(|window, event| {
+            close_guard::on_event(window, event);
             if window.label() == engine_start::FAILURE_LABEL && matches!(event, WindowEvent::Destroyed) {
                 kill_engine(window.app_handle());
                 window.app_handle().exit(1);
@@ -327,7 +331,13 @@ fn main() {
                 traffic_lights::place(window);
             }
         })
-        .invoke_handler(tauri::generate_handler![traffic_lights::set_window_title, reveal::app_ready, text_edit::text_edit, system_fonts::system_fonts, failure_close, desktop_entry_status, desktop_entry_set, ui_scale::ui_scale_get, ui_scale::ui_scale_set, titlebar::titlebar_get, titlebar::titlebar_set, window_store::window_store_set, open_files::opened_take, open_files::opened_read])
+        .invoke_handler(tauri::generate_handler![traffic_lights::set_window_title, reveal::app_ready, text_edit::text_edit, system_fonts::system_fonts, failure_close, desktop_entry_status, desktop_entry_set, ui_scale::ui_scale_get, ui_scale::ui_scale_set, titlebar::titlebar_get, titlebar::titlebar_set, window_store::window_store_set, open_files::opened_take, open_files::opened_read, close_guard::close_seen, close_guard::close_now])
+        .on_menu_event(|app, event| {
+            if event.id().as_ref() == close_guard::QUIT {
+                close_guard::quit(app);
+            }
+        })
+        .manage(close_guard::CloseGuard::default())
         .manage(Engine(Mutex::new(None)))
         .manage(open_files::from_args())
         .setup(|app| {
