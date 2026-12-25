@@ -252,18 +252,17 @@ pub fn parse(s: &str) -> Option<(f64, Fmt)> {
     if let Some((v, secs, ampm)) = parse_time(t) {
         return Some((v, Fmt::Time { secs, ampm }));
     }
-    if let Some((v, secs)) = parse_elapsed(t) {
-        return Some((v, Fmt::Elapsed { secs }));
-    }
-    if let Some((v, digits)) = parse_fraction(t) {
-        return Some((v, Fmt::Fraction(digits)));
-    }
     for (i, _) in t.match_indices(' ') {
         if let (Some(d), Some((v, secs, ampm))) = (parse_date(&t[..i]), parse_time(&t[i + 1..])) {
             return Some((d + v, Fmt::DateTime { secs, ampm }));
         }
     }
     None
+}
+
+pub fn parse_typed(s: &str) -> Option<(f64, Fmt)> {
+    let t = s.trim();
+    parse(t).or_else(|| parse_elapsed(t).map(|(v, secs)| (v, Fmt::Elapsed { secs }))).or_else(|| parse_fraction(t).map(|(v, digits)| (v, Fmt::Fraction(digits))))
 }
 
 fn time_text(v: f64, secs: bool, ampm: bool) -> String {

@@ -88,7 +88,7 @@ fn raw_of(v: &Value) -> String {
         Value::Error(_) => v.to_string(),
         Value::Empty => String::new(),
         Value::Text(s) => {
-            if s.starts_with(['\'', '=']) || !matches!(Value::parse_input(s), Value::Text(_)) {
+            if s.starts_with(['\'', '=']) || !matches!(Value::parse_typed(s), Value::Text(_)) {
                 format!("'{s}")
             } else {
                 s.clone()

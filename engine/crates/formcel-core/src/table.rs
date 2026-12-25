@@ -349,7 +349,7 @@ impl Workbook {
         for (i, n) in names.iter().enumerate() {
             let at = Addr { row: a.r0, col: a.c0 + i as u32 };
             let cur = self.input(sheet, at);
-            let want = if matches!(Value::parse_input(n), Value::Text(_)) && !n.starts_with(['\'', '=']) { n.clone() } else { format!("'{n}") };
+            let want = if matches!(Value::parse_typed(n), Value::Text(_)) && !n.starts_with(['\'', '=']) { n.clone() } else { format!("'{n}") };
             if cur != want && cur.trim_start_matches('\'') != n.as_str() || (cur.is_empty() && !n.is_empty()) {
                 edits.push((at, want));
             }

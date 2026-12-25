@@ -138,6 +138,7 @@ class Store:
             kept = b.engine.kept(i)
             if kept:
                 sheet["kept"] = [list(c) for c in kept]
+        doc["numberForms"] = 1
         doc["watches"] = b.watches
         doc["props"] = b.props
         doc.update(calcstate.save(b.engine, len(b.sheet_names())))
@@ -224,7 +225,7 @@ class Store:
                 eng.load_filter(s.get("filter", ""), i)
                 eng.load_validations(s.get("validations", []), i)
                 eng.load_links([tuple(c) for c in s.get("links", [])], i)
-                eng.load([tuple(c) for c in s["cells"]], i)
+                eng.load([tuple(c) for c in s["cells"]], i, older="numberForms" not in doc)
                 eng.load_chips([tuple(c) for c in s.get("chips", [])], i)
                 if s.get("kept"):
                     eng.load_kept([tuple(c) for c in s["kept"]], i)

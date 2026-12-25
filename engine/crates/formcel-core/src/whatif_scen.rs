@@ -43,7 +43,7 @@ impl Workbook {
         let mut out = Vec::new();
         for (r, row) in table.iter().enumerate() {
             for (c, text) in row.iter().enumerate() {
-                let raw = if r > 0 && c == 0 && !matches!(Value::parse_input(text), Value::Text(_)) { format!("'{text}") } else { text.clone() };
+                let raw = if r > 0 && c == 0 && !matches!(Value::parse_typed(text), Value::Text(_)) { format!("'{text}") } else { text.clone() };
                 put(&mut out, r as u32, c as u32, raw);
             }
         }

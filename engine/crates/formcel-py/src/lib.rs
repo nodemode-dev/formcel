@@ -83,10 +83,11 @@ impl Workbook {
         self.inner.apply(sheet, &parsed).map(pairs).map_err(|e| PyValueError::new_err(e.to_string()))
     }
 
-    #[pyo3(signature = (cells, sheet = 0))]
-    fn load(&mut self, cells: Vec<(u32, u32, String)>, sheet: usize) -> PyResult<usize> {
+    #[pyo3(signature = (cells, sheet = 0, older = false))]
+    fn load(&mut self, cells: Vec<(u32, u32, String)>, sheet: usize, older: bool) -> PyResult<usize> {
         let edits: Vec<(Addr, String)> = cells.into_iter().map(|(row, col, raw)| (Addr { row, col }, raw)).collect();
-        self.inner.load(sheet, &edits).map_err(|e| PyValueError::new_err(e.to_string()))
+        let done = if older { self.inner.load_older(sheet, &edits) } else { self.inner.load(sheet, &edits) };
+        done.map_err(|e| PyValueError::new_err(e.to_string()))
     }
 
     #[pyo3(signature = (sheet = 0))]
@@ -660,7 +661,7 @@ fn offset(src: &str, dr: i64, dc: i64) -> String {
 
 #[pyfunction]
 fn reads_as_text(raw: &str) -> bool {
-    !raw.starts_with(['=', '\'']) && matches!(formcel_core::Value::parse_input(raw), formcel_core::Value::Text(_))
+    !raw.starts_with(['=', '\'']) && matches!(formcel_core::Value::parse_typed(raw), formcel_core::Value::Text(_))
 }
 
 #[pyfunction]

@@ -1501,7 +1501,7 @@ impl Workbook {
     fn t_complete(&mut self, sheet: usize, p: &[String]) -> Out {
         let (Ok(row), Ok(col)) = (arg(p, 1).parse::<u32>(), arg(p, 2).parse::<u32>()) else { return bad("bad cell") };
         let typed = arg(p, 3);
-        if typed.is_empty() || typed.starts_with(['=', '\'']) || !matches!(Value::parse_input(typed), Value::Text(_)) {
+        if typed.is_empty() || typed.starts_with(['=', '\'']) || !matches!(Value::parse_typed(typed), Value::Text(_)) {
             return Ok((Effect::default(), String::new()));
         }
         let lower = typed.to_lowercase();

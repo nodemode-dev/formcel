@@ -65,17 +65,25 @@ pub enum Value {
 
 impl Value {
     pub fn parse_input(raw: &str) -> Value {
-        Value::parse_with_fmt(raw).0
+        Value::parse_formatted(raw, false).0
+    }
+
+    pub fn parse_typed(raw: &str) -> Value {
+        Value::parse_formatted(raw, true).0
     }
 
     pub fn parse_with_fmt(raw: &str) -> (Value, Option<Fmt>) {
-        let v = Value::parse_plain(raw);
+        Value::parse_formatted(raw, true)
+    }
+
+    fn parse_formatted(raw: &str, typed: bool) -> (Value, Option<Fmt>) {
+        let v = Value::parse_plain(raw, typed);
         let t = raw.trim();
         let dec = |s: &str| if s.contains(locale::current().decimal()) { 2 } else { 0 };
         match v {
             Value::Number(n) if t.contains('$') => (Value::Number(n), Some(Fmt::Currency(dec(t)))),
             Value::Number(n) if t.trim_end_matches(')').ends_with('%') => (Value::Number(n), Some(Fmt::Percent(dec(t)))),
-            Value::Text(_) => match numfmt::parse(t) {
+            Value::Text(_) => match if typed { numfmt::parse_typed(t) } else { numfmt::parse(t) } {
                 Some((n, f)) => (Value::Number(n), Some(f)),
                 None => (v, None),
             },
@@ -83,7 +91,7 @@ impl Value {
         }
     }
 
-    fn parse_plain(raw: &str) -> Value {
+    fn parse_plain(raw: &str, typed: bool) -> Value {
         if let Some(rest) = raw.strip_prefix('\'') {
             return if rest.is_empty() { Value::Empty } else { Value::Text(rest.to_string()) };
         }
@@ -101,9 +109,9 @@ impl Value {
                 return Value::Error(e);
             }
         }
-        if let Some(inner) = t.strip_prefix('(').and_then(|r| r.strip_suffix(')')).map(str::trim) {
+        if let Some(inner) = t.strip_prefix('(').and_then(|r| r.strip_suffix(')')).map(str::trim).filter(|_| typed) {
             if !inner.starts_with(['-', '+', '(', '\'']) && !inner.contains("$-") {
-                if let Value::Number(n) = Value::parse_plain(inner) {
+                if let Value::Number(n) = Value::parse_plain(inner, typed) {
                     return Value::Number(-n);
                 }
             }
@@ -322,7 +330,7 @@ fn ungroup(t: &str) -> String {
 }
 
 fn reads_as(text: &str, n: f64) -> bool {
-    matches!(Value::parse_input(text), Value::Number(m) if (m - n).abs() <= n.abs() * 1e-12)
+    matches!(Value::parse_typed(text), Value::Number(m) if (m - n).abs() <= n.abs() * 1e-12)
 }
 
 fn full_text(n: f64, f: Fmt) -> String {
@@ -339,7 +347,7 @@ fn full_text(n: f64, f: Fmt) -> String {
         Fmt::DateTime { ampm, .. } => numfmt::show(n, Fmt::Date).map(|d| format!("{d} {}", clock_text(n - n.floor(), ampm))),
         Fmt::Date => None,
     };
-    full.filter(|t| reads_as(t, n) || matches!(f, Fmt::Time { .. } | Fmt::DateTime { .. } | Fmt::Elapsed { .. }) &&matches!(Value::parse_input(t), Value::Number(m) if (m - n).abs() < 1e-8)).unwrap_or_else(plain)
+    full.filter(|t| reads_as(t, n) || matches!(f, Fmt::Time { .. } | Fmt::DateTime { .. } | Fmt::Elapsed { .. }) && matches!(Value::parse_typed(t), Value::Number(m) if (m - n).abs() < 1e-8)).unwrap_or_else(plain)
 }
 
 fn clock_text(day: f64, ampm: bool) -> String {
@@ -1005,7 +1013,7 @@ impl Workbook {
     fn const_text(&self, sheet: usize, a: Addr, v: &Value) -> String {
         let Some(c) = self.code_of(&(sheet, a)) else {
             if let Value::Text(s) = v {
-                if s.starts_with(['\'', '=']) || !matches!(Value::parse_input(s), Value::Text(_)) {
+                if s.starts_with(['\'', '=']) || !matches!(Value::parse_typed(s), Value::Text(_)) {
                     return format!("'{s}");
                 }
             }
@@ -1019,7 +1027,7 @@ impl Workbook {
             };
         };
         if let Value::Text(s) = v {
-            if c.1.class() != fmtcode::Class::Text && (s.starts_with(['\'', '=']) || !matches!(Value::parse_input(s), Value::Text(_))) {
+            if c.1.class() != fmtcode::Class::Text && (s.starts_with(['\'', '=']) || !matches!(Value::parse_typed(s), Value::Text(_))) {
                 return format!("'{s}");
             }
         }
@@ -1039,7 +1047,7 @@ impl Workbook {
         let v = self.sheets.get(sheet).and_then(|s| s.cells.get(a));
         let num = matches!(v, Some(Value::Number(_)));
         let code = self.code_of(&(sheet, a));
-        let quoted = matches!(v, Some(Value::Text(s)) if s.starts_with(['\'', '=']) || !matches!(Value::parse_input(s), Value::Text(_)));
+        let quoted = matches!(v, Some(Value::Text(s)) if s.starts_with(['\'', '=']) || !matches!(Value::parse_typed(s), Value::Text(_)));
         let raw = self.formula_text(sheet, a).or_else(|| ((code.is_some() || quoted || self.fmts.contains_key(&(sheet, a))) && !self.spilled.contains_key(&(sheet, a))).then(|| self.input(sheet, a)).filter(|s| !s.is_empty()));
         let color = code.zip(v).and_then(|(c, v)| c.1.render(v)).and_then(|(_, col)| col).map(fmtcode::Color::rgb);
         (raw, num, color, self.has_link(sheet, a), self.is_kept(sheet, a))
@@ -2182,6 +2190,25 @@ impl Workbook {
         }
         for (a, raw) in edits {
             self.set_raw(sheet, *a, raw);
+        }
+        self.recalc_all();
+        Ok(edits.len())
+    }
+
+    pub fn load_older(&mut self, sheet: usize, edits: &[(Addr, String)]) -> Result<usize, EngineError> {
+        for (a, _) in edits {
+            self.check(sheet, *a)?;
+        }
+        for (a, raw) in edits {
+            let older_text = !raw.starts_with(['\'', '=', KEPT])
+                && !self.code_of(&(sheet, *a)).is_some_and(|c| c.1.class() == fmtcode::Class::Text)
+                && matches!(Value::parse_input(raw), Value::Text(_))
+                && !matches!(Value::parse_typed(raw), Value::Text(_));
+            if older_text {
+                self.set_raw(sheet, *a, &format!("'{raw}"));
+            } else {
+                self.set_raw(sheet, *a, raw);
+            }
         }
         self.recalc_all();
         Ok(edits.len())
