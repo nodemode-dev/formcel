@@ -547,8 +547,11 @@ def sheet_call(wid: str, *args, **kw) -> dict:
 
 
 @router.patch("/workbooks/{wid}/sheets/{sheet}")
-def update_sheet(wid: str, sheet: int, body: SheetUpdateIn) -> dict:
-    return sheet_call(wid, "update", sheet, name=body.name, view=body.view)
+def update_sheet(wid: str, sheet: int, body: SheetUpdateIn, request: Request) -> dict:
+    out = sheet_call(wid, "update", sheet, name=body.name, view=body.view)
+    if body.name is not None:
+        store().hub.publish(wid, {"type": "reload"}, request.headers.get("x-formcel-client"))
+    return out
 
 
 class SheetCopyIn(BaseModel):
