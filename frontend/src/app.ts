@@ -273,6 +273,7 @@ export class App {
   private nameNoteMap = new Map<string, string>();
   private open: Opened | null = null;
   private pending = new Map<number, Map<string, [number, number, string]>>();
+  private stale = '';
   private timer = 0;
   private offlineTimer = 0;
   private saving: Promise<void> = Promise.resolve();
@@ -683,7 +684,13 @@ export class App {
       open: () => (this.open ? { id: this.open.id, book: this.open.book, sheets: this.open.sheets } : null),
       status: (text, error) => this.status(text, error),
       reload: () => {
-        if (this.open) void this.openWorkbook(this.open.id, false);
+        const o = this.open;
+        if (!o) return;
+        const sheet = this.grid.sheetIndex;
+        this.flush();
+        void this.openWorkbook(o.id, false).then(() => {
+          if (this.open?.id === o.id && sheet && sheet < this.open.sheets.length) this.showSheet(sheet);
+        });
       },
     });
     window.addEventListener('unhandledrejection', (e) => {
@@ -756,7 +763,7 @@ export class App {
       importFile: (file) => this.importFile(file),
       save: () => {
         this.flush();
-        void this.saving.then(() => this.status('Saved'));
+        void this.saving.then(() => this.confirmSaved());
       },
       viewMode: () => this.viewState,
       setViewMode: (m) => this.setView(m),
@@ -776,7 +783,15 @@ export class App {
     setCommandState('edit.undo', { enabled: () => this.canUndo });
     setCommandState('edit.redo', { enabled: () => this.canRedo });
     window.addEventListener('hashchange', () => void this.route());
-    window.addEventListener('beforeunload', () => this.flush());
+    window.addEventListener('beforeunload', (e) => {
+      const unsaved = !!this.open && (this.pending.size > 0 || this.p.saveText.nodeValue === 'Saving' || this.p.save.dataset.state === 'error');
+      this.flush();
+      if (unsaved) e.preventDefault();
+    });
+    window.addEventListener('blur', () => this.flush());
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') this.flush();
+    });
     this.ready = this.route().catch(() => undefined).then(() => this.homeLoaded);
   }
 
@@ -2530,6 +2545,10 @@ export class App {
     this.grouped.clear();
     this.grid.localForms = ((doc as { locale?: string }).locale ?? 'en-US') !== 'en-US';
     const prev = this.open?.book;
+    if (this.stale) {
+      this.stale = '';
+      this.pending = new Map();
+    }
     this.open = { id, book, title: doc.title, sheets: doc.sheets, views: doc.sheets.map((_, i) => doc.views?.[i] ?? {}), names, macros: !!doc.macros, pages: doc.sheets.map((_, i) => cleanPage((doc.views?.[i] as { page?: unknown } | undefined)?.page)), locale: (doc as { locale?: string }).locale ?? 'en-US' };
     this.preview = false;
     this.viewState = 'normal';
@@ -2772,11 +2791,12 @@ export class App {
     this.status('Saving');
     this.saving = this.saving.then(async () => {
       try {
-        await api('POST', `/api/workbooks/${o.id}/shift`, { sheet: s.sheet, rows: s.rows, at: s.at, n: Math.abs(s.delta), insert: s.delta > 0 });
+        await this.send(o.id, 'POST', `/api/workbooks/${o.id}/shift`, { sheet: s.sheet, rows: s.rows, at: s.at, n: Math.abs(s.delta), insert: s.delta > 0 });
         if (!this.pending.size) this.status('Saved');
       } catch (err) {
+        this.stale = o.id;
         this.status('Not saved', true);
-        this.p.save.title = err instanceof Error ? err.message : '';
+        this.p.save.title = `A row or column change was not saved, so FormCel stopped saving this workbook. Reload to go back to the saved copy.${err instanceof Error ? ` ${err.message}` : ''}`;
       }
     });
   }
@@ -2794,7 +2814,7 @@ export class App {
     this.status('Saving');
     this.saving = this.saving.then(async () => {
       try {
-        for (const [sheet, cells] of bySheet) await api('POST', `/api/workbooks/${o.id}/${what}`, { sheet, cells });
+        for (const [sheet, cells] of bySheet) await this.send(o.id, 'POST', `/api/workbooks/${o.id}/${what}`, { sheet, cells });
         if (!this.pending.size) this.status('Saved');
       } catch (err) {
         this.status('Not saved', true);
@@ -2816,7 +2836,7 @@ export class App {
     this.status('Saving');
     this.saving = this.saving.then(async () => {
       try {
-        for (const [sheet, cells] of bySheet) await api('POST', `/api/workbooks/${o.id}/links`, { sheet, cells });
+        for (const [sheet, cells] of bySheet) await this.send(o.id, 'POST', `/api/workbooks/${o.id}/links`, { sheet, cells });
         if (!this.pending.size) this.status('Saved');
       } catch (err) {
         this.status('Not saved', true);
@@ -2831,7 +2851,7 @@ export class App {
     if (!o) return;
     this.saving = this.saving.then(async () => {
       try {
-        await api('POST', `/api/workbooks/${o.id}/records`, { records: items });
+        await this.send(o.id, 'POST', `/api/workbooks/${o.id}/records`, { records: items });
       } catch (err) {
         this.status('Not saved', true);
         this.p.save.title = err instanceof Error ? err.message : '';
@@ -2852,7 +2872,7 @@ export class App {
     this.status('Saving');
     this.saving = this.saving.then(async () => {
       try {
-        for (const [sheet, cells] of bySheet) await api('POST', `/api/workbooks/${o.id}/cellchips`, { sheet, cells });
+        for (const [sheet, cells] of bySheet) await this.send(o.id, 'POST', `/api/workbooks/${o.id}/cellchips`, { sheet, cells });
         if (!this.pending.size) this.status('Saved');
       } catch (err) {
         this.status('Not saved', true);
@@ -3001,7 +3021,7 @@ export class App {
     this.status('Saving');
     this.saving = this.saving.then(async () => {
       try {
-        await api('PUT', `/api/workbooks/${o.id}/tables`, { lines });
+        await this.send(o.id, 'PUT', `/api/workbooks/${o.id}/tables`, { lines });
         if (!this.pending.size) this.status('Saved');
       } catch (err) {
         this.status('Not saved', true);
@@ -3033,7 +3053,7 @@ export class App {
     this.status('Saving');
     this.saving = this.saving.then(async () => {
       try {
-        await api('PUT', `/api/workbooks/${o.id}/pivots`, { lines });
+        await this.send(o.id, 'PUT', `/api/workbooks/${o.id}/pivots`, { lines });
         if (!this.pending.size) this.status('Saved');
       } catch (err) {
         this.status('Not saved', true);
@@ -3075,7 +3095,7 @@ export class App {
     this.status('Saving');
     this.saving = this.saving.then(async () => {
       try {
-        await api('PUT', `/api/workbooks/${o.id}/model`, { lines });
+        await this.send(o.id, 'PUT', `/api/workbooks/${o.id}/model`, { lines });
         if (!this.pending.size) this.status('Saved');
       } catch (err) {
         this.status('Not saved', true);
@@ -3274,7 +3294,7 @@ export class App {
     this.status('Saving');
     this.saving = this.saving.then(async () => {
       try {
-        await api('PUT', `/api/workbooks/${o.id}/validations`, { sheet, lines });
+        await this.send(o.id, 'PUT', `/api/workbooks/${o.id}/validations`, { sheet, lines });
         if (!this.pending.size) this.status('Saved');
       } catch (err) {
         this.status('Not saved', true);
@@ -3289,7 +3309,7 @@ export class App {
     this.status('Saving');
     this.saving = this.saving.then(async () => {
       try {
-        await api('PUT', `/api/workbooks/${o.id}/filter`, { sheet, text });
+        await this.send(o.id, 'PUT', `/api/workbooks/${o.id}/filter`, { sheet, text });
         if (!this.pending.size) this.status('Saved');
       } catch (err) {
         this.status('Not saved', true);
@@ -3304,7 +3324,7 @@ export class App {
     this.status('Saving');
     this.saving = this.saving.then(async () => {
       try {
-        await api('PUT', `/api/workbooks/${o.id}/rules`, { sheet, lines });
+        await this.send(o.id, 'PUT', `/api/workbooks/${o.id}/rules`, { sheet, lines });
         if (!this.pending.size) this.status('Saved');
       } catch (err) {
         this.status('Not saved', true);
@@ -3523,7 +3543,7 @@ export class App {
       try {
         const e = engine();
         const [t, cellStyles] = await Promise.all([e.theme(o.book), e.namedStyles(o.book)]);
-        await api('PUT', `/api/workbooks/${o.id}/look`, { theme: t.current, cell_styles: cellStyles });
+        await this.send(o.id, 'PUT', `/api/workbooks/${o.id}/look`, { theme: t.current, cell_styles: cellStyles });
         if (!this.pending.size) this.status('Saved');
       } catch (err) {
         this.status('Not saved', true);
@@ -3650,7 +3670,7 @@ export class App {
     this.status('Saving');
     this.saving = this.saving.then(async () => {
       try {
-        await api('PUT', `/api/workbooks/${o.id}/merges`, { sheet, areas });
+        await this.send(o.id, 'PUT', `/api/workbooks/${o.id}/merges`, { sheet, areas });
         if (!this.pending.size) this.status('Saved');
       } catch (err) {
         this.status('Not saved', true);
@@ -4195,7 +4215,7 @@ export class App {
     this.status('Saving');
     this.saving = this.saving.then(async () => {
       try {
-        await api('PUT', `/api/workbooks/${o.id}/whatif`, { lines });
+        await this.send(o.id, 'PUT', `/api/workbooks/${o.id}/whatif`, { lines });
         if (!this.pending.size) this.status('Saved');
       } catch (err) {
         this.status('Not saved', true);
@@ -4228,13 +4248,35 @@ export class App {
     this.status('Saving');
     this.saving = this.saving.then(async () => {
       try {
-        await api('PUT', `/api/workbooks/${o.id}/objects`, { sheet, objects: list });
+        await this.send(o.id, 'PUT', `/api/workbooks/${o.id}/objects`, { sheet, objects: list });
         if (!this.pending.size) this.status('Saved');
       } catch (err) {
         this.status('Not saved', true);
         this.p.save.title = err instanceof Error ? err.message : '';
       }
     });
+  }
+
+  private async send(id: string, method: string, url: string, body: unknown): Promise<void> {
+    let answered = 0;
+    for (;;) {
+      if (this.stale === id) throw new Error('An earlier row or column change was not saved.');
+      try {
+        await this.drainOffline(id);
+        await api(method, url, body);
+        return;
+      } catch (err) {
+        if (!isNetworkFailure(err) || (!(err instanceof TypeError) && ++answered > 4)) throw err;
+        this.status('Not saved: waiting for the engine', true);
+        await new Promise((done) => window.setTimeout(done, 3000));
+      }
+    }
+  }
+
+  private async confirmSaved(): Promise<void> {
+    if (this.pending.size || this.p.save.dataset.state === 'error') return;
+    if (this.open && (await waiting(this.open.id))) return;
+    this.status('Saved');
   }
 
   private async drainOffline(id: string): Promise<void> {
@@ -4270,11 +4312,12 @@ export class App {
     this.charts.layer.flush();
     window.clearTimeout(this.timer);
     const o = this.open;
-    if (!o || !this.pending.size) return;
+    if (!o || !this.pending.size || this.stale === o.id) return;
     const batches = [...this.pending.entries()];
     this.pending = new Map();
     const why = takeAction();
     this.saving = this.saving.then(async () => {
+      if (this.stale === o.id) return;
       try {
         await this.drainOffline(o.id);
         let first = true;

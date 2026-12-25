@@ -1,5 +1,6 @@
 import mimetypes
 import os
+import re
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
@@ -13,6 +14,7 @@ import asyncio
 
 from .routers import android, automation, claude_code, collab, commands, fonts, live, mcp, notices, printpreview, quotes, review, share, spell, terminal, tplthumb, workbooks
 from .services import agents as agent_tabs, claude_code as claude_service, keys, scheduler, terminal as terminal_service
+from .services.store import store
 from .version import VERSION
 
 mimetypes.add_type("text/javascript", ".js")
@@ -42,7 +44,35 @@ async def lifespan(_: FastAPI):
     agent_key.withdraw()
 
 
+STRUCTURE = {
+    "POST": r"(?:shift|sheets|sheets/[^/]+/(?:move|copy))",
+    "PUT": r"(?:merges|tables|names|names/tool|filter|rules|validations)",
+    "DELETE": r"sheets/[^/]+",
+    "PATCH": r"",
+}
+
+
+class TellOtherWindows:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        tail = STRUCTURE.get(scope.get("method", "")) if scope["type"] == "http" else None
+        hit = None if tail is None else re.fullmatch(r"/api/workbooks/([^/]+)" + (f"/{tail}" if tail else ""), scope["path"])
+        if not hit:
+            return await self.app(scope, receive, send)
+
+        async def tell(message):
+            if message["type"] == "http.response.start" and message["status"] < 300:
+                origin = dict(scope["headers"]).get(b"x-formcel-client")
+                store().hub.publish(hit[1], {"type": "reload"}, origin.decode("latin-1") if origin else None)
+            await send(message)
+
+        await self.app(scope, receive, tell)
+
+
 app = FastAPI(title="FormCel engine", version=VERSION, lifespan=lifespan, docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None)
+app.add_middleware(TellOtherWindows)
 app.add_middleware(WindowKeyGuard, tab_token=lambda headers: agent_tabs.is_inapp(headers.get(agent_tabs.INAPP_HEADER)))
 app.add_middleware(LocalGuard, origins=config.window_origins())
 app.include_router(tplthumb.router)
