@@ -111,17 +111,26 @@ fn spawn_engine() -> Result<Started, Failure> {
         let tx = tx.clone();
         let tail = Arc::clone(&tail);
         std::thread::spawn(move || {
-            for line in BufReader::new(pipe).lines().map_while(Result::ok) {
+            let mut reader = BufReader::new(pipe);
+            let mut raw = Vec::new();
+            loop {
+                raw.clear();
+                match reader.read_until(b'\n', &mut raw) {
+                    Ok(0) | Err(_) => break,
+                    Ok(_) => {}
+                }
+                let text = String::from_utf8_lossy(&raw);
+                let line = text.trim_end_matches(['\r', '\n']);
                 if keyed {
-                    if let Some(key) = key_in(&line) {
+                    if let Some(key) = key_in(line) {
                         let _ = tx.send(Heard::Key(key));
                         continue;
                     }
                 }
                 if let Ok(mut kept) = tail.lock() {
-                    kept.push(&line);
+                    kept.push(line);
                 }
-                if let Some(port) = port_in(&line) {
+                if let Some(port) = port_in(line) {
                     let _ = tx.send(Heard::Port(port));
                 }
             }
