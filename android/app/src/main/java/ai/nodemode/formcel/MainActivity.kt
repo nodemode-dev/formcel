@@ -278,7 +278,7 @@ class MainActivity : AppCompatActivity() {
         WebViewCompat.addDocumentStartJavaScript(view, "window.__FORMCEL_WINDOW_KEY = ${JSONObject.quote(address.key)};", setOf(address.origin))
         form = formFactor()
         keys = keyboard()
-        platform =WebViewCompat.addDocumentStartJavaScript(view, platformScript(), setOf(address.origin))
+        platform = WebViewCompat.addDocumentStartJavaScript(view, platformScript(), setOf(address.origin))
         view.addJavascriptInterface(Bridge(), "FormcelAndroid")
         view.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
