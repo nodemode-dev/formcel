@@ -265,6 +265,7 @@ fn main() {
     #[cfg(target_os = "linux")]
     let builder = builder.manage(desktop_entry::DesktopEntry::default());
     let app = builder
+        .plugin(tauri_plugin_single_instance::init(|app, args, cwd| open_files::second_start(app, args, &cwd)))
         .on_window_event(|window, event| {
             if window.label() == engine_start::FAILURE_LABEL && matches!(event, WindowEvent::Destroyed) {
                 kill_engine(window.app_handle());

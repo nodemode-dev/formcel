@@ -66,6 +66,7 @@ This table is the human list. The full licence texts (copyright lines, condition
 | Lora, Merriweather, Playfair Display, Raleway and Source Sans 3, the upstream variable fonts unmodified from github.com/google/fonts at e7db6ca603fd4862010383ff17ffd6cc4ffac1c0, each with its OFL.txt | SIL Open Font License 1.1, with Reserved Font Names | `frontend/public/fonts/full`: these families carry a Reserved Font Name, so FormCel ships the complete original files under their own names instead of renamed subsets. PDF export takes a static instance of the weight in use (`backend/app/services/full_fonts.py`) to embed in the exported document only |
 | fontTools 4.66.1 | MIT | engine process: static instances of the full fonts above for PDF embedding |
 | fontdb 0.24 | MIT | desktop shell: lists installed fonts (`src-tauri/src/system_fonts.rs`) |
+| tauri-plugin-single-instance 2.5.5 | MIT or Apache-2.0 | desktop shell: a second start hands its files to the running window (`src-tauri/src/main.rs`) |
 | Tesseract OCR (system binary, not bundled) | Apache-2.0 | engine process: Data from picture calls a `tesseract` already installed on the computer, if any (`backend/app/services/ocr.py`) |
 | ptyprocess 0.7.0 | ISC | engine process, the pseudo-terminals behind the terminal dock on macOS and Linux (`backend/app/services/terminal.py`) |
 | pywinpty 3.0.5 | MIT | engine process, the same on Windows (ConPTY) |
