@@ -70,7 +70,7 @@ impl Value {
     pub fn parse_with_fmt(raw: &str) -> (Value, Option<Fmt>) {
         let v = Value::parse_plain(raw);
         let t = raw.trim();
-        let dec = |s: &str| if s.contains('.') { 2 } else { 0 };
+        let dec = |s: &str| if s.contains(locale::current().decimal()) { 2 } else { 0 };
         match v {
             Value::Number(n) if t.contains('$') => (Value::Number(n), Some(Fmt::Currency(dec(t)))),
             Value::Number(n) if t.ends_with('%') => (Value::Number(n), Some(Fmt::Percent(dec(t)))),
@@ -286,6 +286,35 @@ impl Formula {
             Some(e) => format!("={}", formula::to_text(e)),
             None => format!("={}", self.src),
         }
+    }
+}
+
+fn reads_as(text: &str, n: f64) -> bool {
+    matches!(Value::parse_input(text), Value::Number(m) if (m - n).abs() <= n.abs() * 1e-12)
+}
+
+fn full_text(n: f64, f: Fmt) -> String {
+    let plain = || locale::localize_number(&Value::Number(n).to_string());
+    let full = match f {
+        Fmt::Percent(_) => Some(locale::localize_number(&format!("{}%", Value::Number(eval::sig15(n * 100.0))))),
+        Fmt::Currency(_) => {
+            let digits = Value::Number(n).to_string().split_once('.').map_or(0, |(_, d)| d.len().min(15));
+            numfmt::show(n, Fmt::Currency(digits as u8))
+        }
+        Fmt::Time { ampm, .. } => (0.0..1.0).contains(&n).then(|| clock_text(n, ampm)),
+        Fmt::DateTime { ampm, .. } => numfmt::show(n, Fmt::Date).map(|d| format!("{d} {}", clock_text(n - n.floor(), ampm))),
+        Fmt::Date => None,
+    };
+    full.filter(|t| reads_as(t, n) || matches!(f, Fmt::Time { .. } | Fmt::DateTime { .. }) && matches!(Value::parse_input(t), Value::Number(m) if (m - n).abs() < 1e-8)).unwrap_or_else(plain)
+}
+
+fn clock_text(day: f64, ampm: bool) -> String {
+    let ms = (day * 86_400_000.0).round() as i64;
+    let (h, m, s) = (ms / 3_600_000, ms / 60_000 % 60, format!("{:06.3}", (ms % 60_000) as f64 / 1000.0));
+    if ampm {
+        format!("{}:{m:02}:{s} {}", if h % 12 == 0 { 12 } else { h % 12 }, if h < 12 { "AM" } else { "PM" })
+    } else {
+        format!("{h}:{m:02}:{s}")
     }
 }
 
@@ -933,18 +962,27 @@ impl Workbook {
                     return format!("'{s}");
                 }
             }
-            return self.shown(sheet, a, v.clone()).to_string();
+            let shown = self.shown(sheet, a, v.clone()).to_string();
+            return match (v, self.fmts.get(&(sheet, a))) {
+                (Value::Number(n), Some(f)) if !reads_as(&shown, *n) => full_text(*n, *f),
+                _ => shown,
+            };
         };
+        if let Value::Text(s) = v {
+            if c.1.class() != fmtcode::Class::Text && (s.starts_with(['\'', '=']) || !matches!(Value::parse_input(s), Value::Text(_))) {
+                return format!("'{s}");
+            }
+        }
         let Value::Number(n) = v else { return v.to_string() };
         let n = *n;
         let as_fmt = match c.1.class() {
             fmtcode::Class::Date if n.fract() == 0.0 => Some(Fmt::Date),
             fmtcode::Class::Date | fmtcode::Class::DateTime => Some(if n.fract() == 0.0 { Fmt::Date } else { Fmt::DateTime { secs: true, ampm: true } }),
             fmtcode::Class::Time => Some(Fmt::Time { secs: true, ampm: true }),
-            fmtcode::Class::Percent => return format!("{}%", Value::Number(eval::sig15(n * 100.0))),
+            fmtcode::Class::Percent => return locale::localize_number(&format!("{}%", Value::Number(eval::sig15(n * 100.0)))),
             _ => None,
         };
-        as_fmt.and_then(|f| numfmt::show(n, f)).filter(|t| matches!(Value::parse_input(t), Value::Number(m) if (m - n).abs() < 1e-9)).unwrap_or_else(|| v.to_string())
+        as_fmt.and_then(|f| numfmt::show(n, f)).filter(|t| matches!(Value::parse_input(t), Value::Number(m) if (m - n).abs() < 1e-9)).unwrap_or_else(|| locale::localize_number(&v.to_string()))
     }
 
     pub fn meta(&self, sheet: usize, a: Addr) -> wire::Meta {
@@ -952,7 +990,7 @@ impl Workbook {
         let num = matches!(v, Some(Value::Number(_)));
         let code = self.code_of(&(sheet, a));
         let quoted = matches!(v, Some(Value::Text(s)) if s.starts_with(['\'', '=']) || !matches!(Value::parse_input(s), Value::Text(_)));
-        let raw = self.formula_text(sheet, a).or_else(|| ((code.is_some() || quoted) && !self.spilled.contains_key(&(sheet, a))).then(|| self.input(sheet, a)).filter(|s| !s.is_empty()));
+        let raw = self.formula_text(sheet, a).or_else(|| ((code.is_some() || quoted || self.fmts.contains_key(&(sheet, a))) && !self.spilled.contains_key(&(sheet, a))).then(|| self.input(sheet, a)).filter(|s| !s.is_empty()));
         let color = code.zip(v).and_then(|(c, v)| c.1.render(v)).and_then(|(_, col)| col).map(fmtcode::Color::rgb);
         (raw, num, color, self.has_link(sheet, a))
     }
