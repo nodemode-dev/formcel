@@ -349,6 +349,7 @@ struct Lost {
     links: Vec<(Key, Option<String>, Option<String>)>,
     chips: Vec<(Key, Option<String>, Option<String>)>,
     objects: Vec<objects::Anchor>,
+    names: Vec<(String, Expr, String)>,
 }
 
 pub type Changed = Vec<(usize, Addr, Value)>;
@@ -371,6 +372,7 @@ pub struct Effect {
     pub merges: Option<usize>,
     pub theme: bool,
     pub named: bool,
+    pub names: bool,
     pub rules: Option<usize>,
     pub filter: Option<usize>,
     pub valid: Option<usize>,
@@ -407,6 +409,7 @@ impl Effect {
         self.filter = o.filter.or(self.filter);
         self.theme |= o.theme;
         self.named |= o.named;
+        self.names |= o.names;
         for s in o.more.iter().chain(o.shift.iter()) {
             self.cells = std::mem::take(&mut self.cells).into_iter().filter_map(|(sh, ad, v)| moved_addr(sh, ad, s).map(|ad| (sh, ad, v))).collect();
             self.formats = std::mem::take(&mut self.formats).into_iter().filter_map(|(sh, ad, v)| moved_addr(sh, ad, s).map(|ad| (sh, ad, v))).collect();
@@ -1620,8 +1623,11 @@ impl Workbook {
                 }
             }
         }
-        for (_, e) in self.names.values_mut() {
-            formula::shift_refs(e, "\u{0}", &target, s.rows, s.at, s.delta);
+        for (key, (_, e)) in self.names.iter_mut() {
+            let before = e.clone();
+            if formula::shift_refs(e, "\u{0}", &target, s.rows, s.at, s.delta) {
+                lost_fmt.names.push((key.clone(), before, formula::to_text(e)));
+            }
         }
         self.graph.built = false;
         let values = self.sheets[s.sheet].cells.shift(s.rows, s.at, s.delta);
@@ -2040,7 +2046,14 @@ impl Workbook {
                     return Effect { shift: Some(*shift), merges: Some(shift.sheet), objects: Some(shift.sheet), ..Effect::default() };
                 }
                 let back = Shift { delta: -shift.delta, ..*shift };
+                let kept: Vec<&(String, Expr, String)> = lost.names.iter().filter(|(k, _, after)| self.names.get(k).is_some_and(|(_, e)| formula::to_text(e) == *after)).collect();
                 self.do_shift(back);
+                let names = !kept.is_empty();
+                for (k, before, _) in kept {
+                    if let Some(n) = self.names.get_mut(k) {
+                        n.1 = before.clone();
+                    }
+                }
                 self.sheets[shift.sheet].merges = lost.merges.clone();
                 self.sheets[shift.sheet].rules = lost.rules.clone();
                 self.sheets[shift.sheet].filter = lost.filter.clone();
@@ -2058,8 +2071,8 @@ impl Workbook {
                     self.set_raw(shift.sheet, *a, raw);
                 }
                 self.recalc_all();
-                let cells = dropped.iter().map(|(a, _)| (shift.sheet, *a, self.sheets[shift.sheet].cells.get(*a).cloned().unwrap_or(Value::Empty))).collect();
-                Effect { cells, shift: Some(back), merges: Some(shift.sheet), rules: Some(shift.sheet), filter: Some(shift.sheet), valid: Some(shift.sheet), objects: Some(shift.sheet), tables: true, formats: restored.formats, styles: restored.styles, ..Effect::default() }
+                let cells = dropped.iter().map(|(a, _)| (shift.sheet, *a)).chain(rewritten.iter().map(|(s, a, _)| (*s, *a))).map(|(s, a)| (s, a, self.sheets[s].cells.get(a).cloned().unwrap_or(Value::Empty))).collect();
+                Effect { names, cells,shift: Some(back), merges: Some(shift.sheet), rules: Some(shift.sheet), filter: Some(shift.sheet), valid: Some(shift.sheet), objects: Some(shift.sheet), tables: true, formats: restored.formats, styles: restored.styles, ..Effect::default() }
             }
         }
     }

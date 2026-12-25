@@ -56,6 +56,9 @@ pub fn encode_effect(e: &Effect, fx: FxOf, shown: &dyn Fn(usize, Addr) -> String
     if e.tables {
         out.push_str("*\n");
     }
+    if e.names {
+        out.push_str("$\n");
+    }
     if e.named {
         out.push_str("@\n");
     }
