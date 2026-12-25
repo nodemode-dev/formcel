@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.53.2 · 2026-12-25
+
+A fix release for saving, sheets, moving cells, numbers, imports, closing the app and the agent dock.
+
+Added
+
+- Opening another file from the desktop uses the window that is already running.
+- FormCel says so when its engine stops while the app is open.
+
+Changed
+
+- Amounts in brackets such as (1,234.50), hours past 24 such as 25:30 and fractions such as 1 1/2 are read as numbers when typed, imported or edited. Cells saved earlier stay as they were.
+- Very large and very small numbers show in scientific notation, and 0.1+0.2-0.3 shows 0.
+- An entry that starts with + or - and is a formula is read as one.
+- Dragging cells, or cutting and pasting them, moves the formulas that point at them too.
+- A second window on a workbook follows every change made in the first.
+- Choosing Allow in the agent question waits a second after it appears.
+- The agent dock is the same version as in the other Form apps.
+
+Fixed
+
+- Saved numbers, percentages, amounts and codes such as 007 read back as entered, and formulas in Text cells stay as they were.
+- Undo of a deleted row or column keeps formulas and named ranges after reopening.
+- Tables, rules, watched cells and what-if tables follow sheets when they are renamed, moved or deleted.
+- Changes made while the engine was not answering are kept and sent in order, and Saved shows only when they are.
+- Closing or quitting waits for the last edits to be saved, and asks first if they could not be.
+- Inserting rows or columns no longer drops data at the edge of the sheet.
+- A circular reference through a name, INDIRECT or OFFSET is caught.
+- Cut, copy, paste and fill keep text cells and continue numbers, times, amounts and dates.
+- CSV files with decimal commas import with the right numbers, and text such as 1,2,3 stays text.
+- Half cents show rounded up.
+- The agent dock, terminals and chat hold up after a lost connection or a failed step, and selected text can be copied with a right click.
+- Terminal tabs in the installed Linux app no longer search the temporary folder for programs and use your own libraries.
+- A provider or market data key is not sent along when a server answers with a redirect, and a refused keychain question no longer brings an older key back.
+- On Android, file names keep their letters, a failed save says so and a shared file is imported once.
+
 ## 0.53.1 · 2026-12-23
 
 A small fix release.
