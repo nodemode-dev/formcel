@@ -146,6 +146,7 @@ export interface GridEvents {
   onShift(shift: Shift): void;
   onFormats(formats: FormatChange[]): void;
   onStyles(styles: FormatChange[]): void;
+  onNames?(): void;
   onMerges(sheet: number, areas: Area[]): void;
   onPainter(state: 'on' | 'sticky' | 'off'): void;
   onLook(): void;
@@ -2708,6 +2709,7 @@ export class Grid {
       this.events.onStyles(e.styles.map(([s, r, c, raw]) => [s, r, c, raw]));
     }
     if (e.theme) await this.loadTheme();
+    if (e.names) this.events.onNames?.();
     if (e.named) {
       this.dropWindows();
       this.paint();

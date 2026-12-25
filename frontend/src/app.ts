@@ -427,6 +427,7 @@ export class App {
       onShift: (s) => this.sendShift(s),
       onFormats: (f) => this.sendFormats(f),
       onStyles: (s) => this.sendFormats(s, 'styles'),
+      onNames: () => this.sendNames(),
       onMerges: (sheet, areas) => this.sendMerges(sheet, areas),
       onLook: () => this.sendLook(),
       onPasteMenu: (x, y) => this.pasteMenu(x, y),
@@ -2776,6 +2777,23 @@ export class App {
     this.viewTimers.set(sheet, window.setTimeout(() => {
       void api('PATCH', `/api/workbooks/${o.id}/sheets/${sheet}`, { view }).catch(() => this.status('View not saved', true));
     }, 500));
+  }
+
+  private sendNames(): void {
+    const o = this.open;
+    if (!o) return;
+    const read = engine().names(o.book);
+    this.status('Saving');
+    this.saving = this.saving.then(async () => {
+      try {
+        o.names = await read;
+        for (const [name, refers] of o.names) await this.send(o.id, 'PUT', `/api/workbooks/${o.id}/names`, { name, refers });
+        if (!this.pending.size) this.status('Saved');
+      } catch (err) {
+        this.status('Not saved', true);
+        this.p.save.title = err instanceof Error ? err.message : '';
+      }
+    });
   }
 
   private async refreshNames(): Promise<void> {

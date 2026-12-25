@@ -138,6 +138,7 @@ export interface Effect {
   merges: number | null;
   theme: boolean;
   named: boolean;
+  names?: boolean;
   rules: number | null;
   filter: number | null;
   valid: number | null;
