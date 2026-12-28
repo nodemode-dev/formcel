@@ -1,5 +1,15 @@
 # src-tauri HASHOUT log
 
+### src/main.rs, open_files.rs, win_job.rs, desktop_entry.rs · review fixes
+- logged: v0.53.2 · 2026-12-25
+
+tauri-plugin-single-instance 2.5.5 hands a second start's files to the running window; the failure window is focused if it is the only one. The Windows job allows a child to break away only when started that way. Quitting on unix sends SIGTERM and waits 3 s before SIGKILL. The menu entry's off choice is written only after its files were deleted.
+
+### src/close_guard.rs, engine_watch.rs, ask.rs · closing and a stopped engine
+- logged: v0.53.2 · 2026-12-25
+
+A close of the main window waits for the page to save; a page that does not answer within 4 s gets the system's own question, and every later close asks again. A page that never loaded closes at once. The Mac menu's Quit and Cmd+Q take the same path; Quit from the Dock, logout and a crash cannot be held. The shell looks once a second for an engine that has ended. rfd 0.16.1 shows both questions; 0.18 moved the whole lock file forward.
+
 ### src/win_job.rs, src/engine_start.rs, src/main.rs · the shell side of starting and stopping on Windows
 - refers-to: src/win_job.rs (hold, end), src/engine_start.rs (ADDRESS_WAIT, heard, Tail, sentence, page_script, engine_log), src/main.rs (spawn_engine, kill_engine, engine_failed, show_failure, failure_close), build.rs, capabilities/failure.json, Cargo.toml, Cargo.lock
 - kind: decision

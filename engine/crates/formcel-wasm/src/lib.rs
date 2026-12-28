@@ -149,6 +149,24 @@ pub unsafe extern "C" fn fc_load(id: u32, sheet: u32, edits: *const u8, len: u32
     }
 }
 
+/// Reads the `row\tcol` cells, loaded as text in a Text cell, as the formulas or numbers they were saved as; returns the count.
+///
+/// # Safety
+/// `lines` must point at `len` readable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn fc_load_kept(id: u32, sheet: u32, lines: *const u8, len: u32) -> i32 {
+    let mut cells = Vec::new();
+    for l in text(lines, len).split('\n').filter(|l| !l.is_empty()) {
+        let mut p = l.split('\t');
+        let (Some(row), Some(col)) = (p.next().and_then(|s| s.parse().ok()), p.next().and_then(|s| s.parse().ok())) else { return -1 };
+        cells.push(Addr { row, col });
+    }
+    match with_book(id, |wb| wb.load_kept(sheet as usize, &cells)) {
+        Some(Ok(n)) => n as i32,
+        _ => -1,
+    }
+}
+
 /// # Safety
 /// `name` must point at `len` readable bytes.
 #[no_mangle]
@@ -189,6 +207,7 @@ pub extern "C" fn fc_shift(id: u32, sheet: u32, rows: u32, at: u32, n: u32, inse
     let r = with_book(id, |wb| if insert != 0 { wb.insert(sheet as usize, rows != 0, at, n) } else { wb.delete(sheet as usize, rows != 0, at, n) });
     match r {
         Some(Ok(s)) => emit(&wire::encode_shift(&s)) as i32,
+        Some(Err(formcel_core::EngineError::Protected(_))) => -9,
         _ => -1,
     }
 }

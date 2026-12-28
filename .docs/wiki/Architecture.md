@@ -11,7 +11,7 @@ FormCel has one calculation engine and three places it runs. The Rust crate `eng
 | Python build | `engine/crates/formcel-py/` | The `formcel_engine` module the engine process imports |
 | Engine process | `backend/app/` | Workbook store, file formats, REST API, MCP, terminal, scripts, sharing ([[Engine-Process]]) |
 | Window | `frontend/src/` | Grid, ribbon, menu bar, dialogs, panels, the command catalogue ([[Window]]) |
-| Terminal dock | `frontend/src/dock/` | The family's shared dock module, copied whole from FormVis; FormCel's side is `frontend/src/dock-adapter.ts` and `frontend/src/ui/dock-mount.ts` |
+| Terminal dock | `frontend/src/dock/` | The family's shared dock module, copied whole (2.4.2 was made in FormPDF and FormVis still has to take it); FormCel's side is `frontend/src/dock-adapter.ts` and `frontend/src/ui/dock-mount.ts` |
 | Desktop shell | `src-tauri/` | Tauri 2 window, starts the frozen engine, titlebar, file associations ([[Desktop]]) |
 | Android shell | `android/` | WebView, Chaquopy engine in process, save through ACTION_CREATE_DOCUMENT ([[Android]]) |
 | Agent kit | `.claude/skills/`, `agents/manifest.json`, `setup/agents.py`, `setup/mcp_stdio.py`, `setup/catalogue.py` | Skills, MCP configs, the CLI ([[Agents-and-MCP]]) |

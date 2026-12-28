@@ -3,12 +3,10 @@ use std::sync::Mutex;
 
 use tauri::ipc::Response;
 use tauri::State;
-#[cfg(any(target_os = "macos", target_os = "ios"))]
 use tauri::{AppHandle, Manager};
 
 const KINDS: &[&str] = &["fcel", "xlsx", "xlsm", "xls", "ods", "csv", "tsv"];
 const MAX_BYTES: u64 = 512 * 1024 * 1024;
-#[cfg(any(target_os = "macos", target_os = "ios"))]
 const PULL: &str = "window.__formcelOpenDesktop && window.__formcelOpenDesktop()";
 
 #[derive(Default)]
@@ -51,7 +49,15 @@ pub fn from_args() -> Opened {
     Opened { waiting: Mutex::new(paths), given: Mutex::new(Vec::new()) }
 }
 
-#[cfg(any(target_os = "macos", target_os = "ios"))]
+pub fn second_start(app: &AppHandle, args: Vec<String>, cwd: &str) {
+    hand(app, args.iter().skip(1).map(|a| Path::new(cwd).join(as_path(a))).collect());
+    if let Some(window) = app.get_webview_window("main").or_else(|| app.get_webview_window(crate::engine_start::FAILURE_LABEL)) {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
 pub fn hand(app: &AppHandle, paths: Vec<PathBuf>) {
     let paths: Vec<PathBuf> = paths.into_iter().filter(|p| wanted(p)).collect();
     if paths.is_empty() {

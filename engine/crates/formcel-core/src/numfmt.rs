@@ -7,6 +7,8 @@ pub enum Fmt {
     Date,
     Time { secs: bool, ampm: bool },
     DateTime { secs: bool, ampm: bool },
+    Elapsed { secs: bool },
+    Fraction(u8),
 }
 
 impl Fmt {
@@ -191,6 +193,54 @@ fn parse_time(s: &str) -> Option<(f64, bool, bool)> {
     Some(((h as f64 * 3600.0 + m as f64 * 60.0 + sec) / 86_400.0, p.len() == 3, pm.is_some()))
 }
 
+fn parse_elapsed(s: &str) -> Option<(f64, bool)> {
+    let p: Vec<&str> = s.split(':').collect();
+    if !(2..=3).contains(&p.len()) || p[0].is_empty() || p[0].len() > 5 || !p[0].chars().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    let h: i64 = p[0].parse().ok().filter(|h| *h > 23)?;
+    let m = num(p[1]).filter(|m| p[1].len() == 2 && *m < 60)?;
+    let sec: f64 = if p.len() == 3 { p[2].parse().ok().filter(|v: &f64| (0.0..60.0).contains(v))? } else { 0.0 };
+    Some(((h as f64 * 3600.0 + m as f64 * 60.0 + sec) / 86_400.0, p.len() == 3))
+}
+
+fn parse_fraction(s: &str) -> Option<(f64, u8)> {
+    let (neg, body) = s.strip_prefix('-').map_or((false, s), |b| (true, b));
+    let (whole, part) = body.split_once(' ')?;
+    let (top, bottom) = part.split_once('/')?;
+    let digits = |x: &str| !x.is_empty() && x.len() <= 9 && x.chars().all(|c| c.is_ascii_digit());
+    if !(digits(whole) && digits(top) && digits(bottom)) {
+        return None;
+    }
+    let d: f64 = bottom.parse().ok().filter(|d| *d > 0.0)?;
+    let v = whole.parse::<f64>().ok()? + top.parse::<f64>().ok()? / d;
+    Some((if neg { -v } else { v }, bottom.len().min(3) as u8))
+}
+
+fn fraction_text(n: f64, digits: u8) -> String {
+    let sign = if n < 0.0 { "-" } else { "" };
+    let mut whole = n.abs().trunc();
+    let rest = n.abs() - whole;
+    let (mut top, mut bottom, mut off) = (0.0, 1.0, rest);
+    for d in 1..10_u32.pow(u32::from(digits)) {
+        let d = f64::from(d);
+        let t = (rest * d).round();
+        let e = (rest - t / d).abs();
+        if e < off - 1e-12 {
+            (top, bottom, off) = (t, d, e);
+        }
+    }
+    if top >= bottom {
+        whole += 1.0;
+        top = 0.0;
+    }
+    if top == 0.0 {
+        format!("{sign}{whole}")
+    } else {
+        format!("{sign}{whole} {top}/{bottom}")
+    }
+}
+
 pub fn parse(s: &str) -> Option<(f64, Fmt)> {
     let t = s.trim();
     if !t.chars().any(|c| c.is_ascii_digit()) {
@@ -210,6 +260,11 @@ pub fn parse(s: &str) -> Option<(f64, Fmt)> {
     None
 }
 
+pub fn parse_typed(s: &str) -> Option<(f64, Fmt)> {
+    let t = s.trim();
+    parse(t).or_else(|| parse_elapsed(t).map(|(v, secs)| (v, Fmt::Elapsed { secs }))).or_else(|| parse_fraction(t).map(|(v, digits)| (v, Fmt::Fraction(digits))))
+}
+
 fn time_text(v: f64, secs: bool, ampm: bool) -> String {
     let (h, m, s) = hms(v);
     let tail = if secs { format!(":{s:02}") } else { String::new() };
@@ -222,7 +277,7 @@ fn time_text(v: f64, secs: bool, ampm: bool) -> String {
 }
 
 fn grouped(n: f64, dec: u8) -> String {
-    let s = format!("{:.*}", dec as usize, n.abs());
+    let s = format!("{:.*}", dec as usize, crate::fmtcode::round_to(n.abs(), dec as usize));
     let (int, frac) = s.split_once('.').map_or((s.as_str(), ""), |(a, b)| (a, b));
     let mut out = String::new();
     let loc = crate::locale::current();
@@ -244,7 +299,7 @@ pub fn show(n: f64, f: Fmt) -> Option<String> {
     Some(match f {
         Fmt::Currency(d) if loc.currency_after() => format!("{}{} {}", if n < 0.0 { "-" } else { "" }, grouped(n, d), loc.symbol()),
         Fmt::Currency(d) => format!("{}{}{}{}", if n < 0.0 { "-" } else { "" }, loc.symbol(), if matches!(loc, crate::locale::Locale::PtBr | crate::locale::Locale::NlNl) { "\u{a0}" } else { "" }, grouped(n, d)),
-        Fmt::Percent(d) => crate::locale::localize_number(&format!("{:.*}%", d as usize, n * 100.0)),
+        Fmt::Percent(d) => crate::locale::localize_number(&format!("{:.*}%", d as usize, crate::fmtcode::round_to(n * 100.0, d as usize))),
         Fmt::Date => {
             let (y, m, d) = ymd(n)?;
             date_text(loc, y, m, d)
@@ -259,6 +314,15 @@ pub fn show(n: f64, f: Fmt) -> Option<String> {
             let (y, m, d) = ymd(n)?;
             format!("{} {}", date_text(loc, y, m, d), time_text(n, secs, ampm))
         }
+        Fmt::Elapsed { secs } => {
+            if n < 0.0 {
+                return None;
+            }
+            let all = (n * 86_400.0).round() as i64;
+            let tail = if secs { format!(":{:02}", all % 60) } else { String::new() };
+            format!("{}:{:02}{tail}", all / 3600, all / 60 % 60)
+        }
+        Fmt::Fraction(digits) => fraction_text(n, digits),
     })
 }
 

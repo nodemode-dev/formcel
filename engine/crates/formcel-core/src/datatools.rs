@@ -289,7 +289,7 @@ impl Workbook {
         for (from, to) in moves {
             let raw = self.input(sheet, *from);
             let raw = if offset && raw.starts_with('=') { offset_text(&raw, i64::from(to.row) - i64::from(from.row), i64::from(to.col) - i64::from(from.col)) } else { raw };
-            edits.push((*to, raw));
+            edits.push((*to, self.mark(sheet, *from, raw)));
             let style = self.styles.get(&(sheet, *from)).map(|s| s.0.clone()).unwrap_or_default();
             let code = self.codes.get(&(sheet, *from)).map(|c| c.0.clone()).unwrap_or_default();
             formats.push((*to, Some(style), Some(code)));
@@ -303,8 +303,7 @@ impl Workbook {
                 marks.push(((sheet, *c), None, None));
             }
         }
-        let mut out = Effect { cells: self.apply(sheet, &edits)?, ..Effect::default() };
-        out = out.join(self.put_formats(sheet, &formats)?);
+        let mut out = self.write_formatted(sheet, &formats, &edits)?;
         let links: Vec<_> = marks.iter().filter_map(|(k, after, _)| {
             let before = self.links.get(k).cloned();
             (before != *after).then(|| (*k, before, after.clone()))
@@ -333,7 +332,7 @@ impl Workbook {
         for ((sh, ad), f) in &self.formulas {
             if let Some(mut ast) = f.ast.clone() {
                 if crate::cellshift::remap(&mut ast, &names[*sh], &target, b) {
-                    per[*sh].push((*ad, format!("={}", crate::formula::to_text(&ast))));
+                    per[*sh].push((*ad, self.mark(*sh, *ad, format!("={}", crate::formula::to_text(&ast)))));
                 }
             }
         }
@@ -412,6 +411,7 @@ impl Workbook {
             "flash" => self.t_flash(sheet, &p),
             "find" => self.t_find(sheet, &p),
             "shiftcells" => self.t_shiftcells(sheet, &p),
+            "movecells" => self.t_movecells(sheet, &p),
             "checkbox" => self.t_checkbox(sheet, &p),
             "pastespecial" => self.t_paste(sheet, &p),
             "tabletype" => self.t_tabletype(sheet, &p),
@@ -1007,7 +1007,7 @@ impl Workbook {
                 }
                 out.extend(&hay[pos..]);
             }
-            let raw = if formulas || (typed && !out.starts_with('=')) { out } else { quote(&out) };
+            let raw = if formulas || (typed && !out.starts_with('=')) { self.mark(s, ad, out) } else { quote(&out) };
             match by_sheet.iter_mut().find(|e| e.0 == s) {
                 Some(e) => e.1.push((ad, raw)),
                 None => by_sheet.push((s, vec![(ad, raw)])),
@@ -1047,7 +1047,7 @@ impl Workbook {
                     moves.push((ad, t));
                     clears.push(ad);
                 }
-                Some(_) => clears.push(ad),
+                Some(_) => return Err(self.no_room(vertical)),
                 None if !insert && inside => clears.push(ad),
                 None => {}
             }
@@ -1064,6 +1064,242 @@ impl Workbook {
         e = e.join(self.rewrite_block_refs(sheet, b)?);
         e = e.join(self.shift_block_layers(sheet, b));
         Ok((e, say(&format!("Shifted {} cells.", moves.len()))))
+    }
+
+    fn t_movecells(&mut self, sheet: usize, p: &[String]) -> Out {
+        let (Some(src), Ok(dr), Ok(dc)) = (area_of(arg(p, 1)), arg(p, 2).parse::<u32>(), arg(p, 3).parse::<u32>()) else { return bad("bad range") };
+        let to = match arg(p, 4) {
+            "" => sheet,
+            s => match s.parse::<usize>().ok().filter(|s| *s < self.sheets.len()) {
+                Some(s) => s,
+                None => return bad("bad sheet"),
+            },
+        };
+        let (h, w) = (src.r1 - src.r0, src.c1 - src.c0);
+        if u64::from(dr) + u64::from(h) >= u64::from(crate::MAX_ROWS) || u64::from(dc) + u64::from(w) >= u64::from(crate::MAX_COLS) {
+            return self.refuse("The cells do not fit on the sheet there.");
+        }
+        let dest = Area { r0: dr, c0: dc, r1: dr + h, c1: dc + w };
+        if to == sheet && dest == src {
+            return Ok((Effect::default(), say("Nothing to move.")));
+        }
+        let (rows, cols) = (i64::from(dr) - i64::from(src.r0), i64::from(dc) - i64::from(src.c0));
+        let land = |ad: Addr| a((i64::from(ad.row) + rows) as u32, (i64::from(ad.col) + cols) as u32);
+        let back = |ad: Addr| a((i64::from(ad.row) - rows) as u32, (i64::from(ad.col) - cols) as u32);
+        let in_src = |s: usize, ad: Addr| s == sheet && src.contains(ad.row, ad.col);
+        let in_dest = |s: usize, ad: Addr| s == to && dest.contains(ad.row, ad.col);
+        let cuts = |m: &Area, k: &Area| m.r0 <= k.r1 && m.r1 >= k.r0 && m.c0 <= k.c1 && m.c1 >= k.c0 && !(m.r0 >= k.r0 && m.r1 <= k.r1 && m.c0 >= k.c0 && m.c1 <= k.c1);
+        if self.sheets[sheet].merges.iter().any(|m| cuts(m, &src)) || self.sheets[to].merges.iter().any(|m| cuts(m, &dest)) {
+            return self.refuse("Part of a merged cell cannot be moved or overwritten. Unmerge it first.");
+        }
+        let mut arrays = Vec::new();
+        for (k, d) in &self.arrays {
+            let ar = Area { r0: k.1.row, c0: k.1.col, r1: k.1.row + d.0 - 1, c1: k.1.col + d.1 - 1 };
+            let whole = k.0 == sheet && ar.r0 >= src.r0 && ar.r1 <= src.r1 && ar.c0 >= src.c0 && ar.c1 <= src.c1;
+            let touches = |s: usize, x: &Area| k.0 == s && ar.r0 <= x.r1 && ar.r1 >= x.r0 && ar.c0 <= x.c1 && ar.c1 >= x.c0;
+            if whole {
+                arrays.push((*k, *d));
+            } else if touches(sheet, &src) || touches(to, &dest) {
+                return self.refuse(crate::carray::PART_MSG);
+            }
+        }
+        let filled = |wb: &Workbook, s: usize, k: Area| {
+            let mut out = Vec::new();
+            wb.sheets[s].cells.for_each_in(a(k.r0, k.c0), a(k.r1, k.c1), |ad, _| {
+                if !wb.spilled.contains_key(&(s, ad)) {
+                    out.push(ad);
+                }
+            });
+            out
+        };
+        let from_cells = filled(self, sheet, src);
+        let over_cells = filled(self, to, dest);
+        let mut spots: std::collections::BTreeSet<(usize, u32, u32)> = std::collections::BTreeSet::new();
+        for &ad in &from_cells {
+            let t = land(ad);
+            spots.insert((sheet, ad.row, ad.col));
+            spots.insert((to, t.row, t.col));
+        }
+        spots.extend(over_cells.iter().map(|ad| (to, ad.row, ad.col)));
+        for s in [sheet, to] {
+            let mine: Vec<(u32, u32)> = spots.iter().filter(|x| x.0 == s).map(|x| (x.1, x.2)).collect();
+            if let Err(m) = self.guard_cells(s, &mine) {
+                return self.refuse(&m);
+            }
+        }
+        let names = self.sheet_names();
+        let step = crate::cellshift::Move { from: &names[sheet], to: &names[to], area: src, rows, cols };
+        let mut content: std::collections::BTreeMap<(usize, u32, u32), String> = spots.iter().map(|&k| (k, String::new())).collect();
+        for &ad in &from_cells {
+            if !self.formulas.contains_key(&(sheet, ad)) {
+                let t = land(ad);
+                content.insert((to, t.row, t.col), self.keyed(sheet, ad));
+            }
+        }
+        for (&(s, ad), f) in &self.formulas {
+            let moving = in_src(s, ad);
+            if !moving && in_dest(s, ad) {
+                continue;
+            }
+            let mut ast = f.ast.clone();
+            let changed = ast.as_mut().is_some_and(|e| crate::cellshift::follow(e, &names[s], &names[if moving { to } else { s }], &step));
+            if moving || changed {
+                let text = match &ast {
+                    Some(e) if changed => format!("={}", crate::formula::to_text(e)),
+                    _ => f.text(),
+                };
+                let at = if moving { land(ad) } else { ad };
+                content.insert((if moving { to } else { s }, at.row, at.col), self.mark(s, ad, text));
+            }
+        }
+        let mut formats: std::collections::BTreeMap<(usize, u32, u32), (String, String)> = std::collections::BTreeMap::new();
+        let mine = |k: &(usize, Addr)| in_src(k.0, k.1) || in_dest(k.0, k.1);
+        for k in self.codes.keys().chain(self.styles.keys()).filter(|k| mine(k)) {
+            if in_src(k.0, k.1) {
+                let t = land(k.1);
+                formats.insert((to, t.row, t.col), Default::default());
+            }
+            formats.insert((k.0, k.1.row, k.1.col), Default::default());
+        }
+        for (&(s, row, col), f) in formats.iter_mut() {
+            if in_dest(s, a(row, col)) {
+                let from = (sheet, back(a(row, col)));
+                f.0 = self.styles.get(&from).map(|x| x.0.clone()).unwrap_or_default();
+                f.1 = self.codes.get(&from).map(|x| x.0.clone()).unwrap_or_default();
+            }
+        }
+        let moved_marks = |map: &crate::graph::FastMap<(usize, Addr), String>| -> Vec<((usize, Addr), Option<String>, Option<String>)> {
+            let mut keys: std::collections::BTreeSet<(usize, u32, u32)> = std::collections::BTreeSet::new();
+            for k in map.keys().filter(|k| mine(k)) {
+                keys.insert((k.0, k.1.row, k.1.col));
+                if in_src(k.0, k.1) {
+                    let t = land(k.1);
+                    keys.insert((to, t.row, t.col));
+                }
+            }
+            keys.into_iter()
+                .filter_map(|(s, row, col)| {
+                    let k = (s, a(row, col));
+                    let after = if in_dest(s, k.1) { map.get(&(sheet, back(k.1))).cloned() } else { None };
+                    let before = map.get(&k).cloned();
+                    (before != after).then_some((k, before, after))
+                })
+                .collect()
+        };
+        let links = moved_marks(&self.links);
+        let chips = moved_marks(&self.chips);
+        let mut tables = self.tables.clone();
+        for t in &mut tables {
+            let k = t.area;
+            let inside = t.sheet == sheet && k.r0 >= src.r0 && k.r1 <= src.r1 && k.c0 >= src.c0 && k.c1 <= src.c1;
+            for calc in t.calc.iter_mut().filter(|c| !c.is_empty()) {
+                let Some(mut e) = crate::formula::parse(calc.trim_start().trim_start_matches('=')) else { continue };
+                if crate::cellshift::follow(&mut e, &names[t.sheet], &names[if inside { to } else { t.sheet }], &step) {
+                    *calc = format!("={}", crate::formula::to_text(&e));
+                }
+            }
+            if inside {
+                let (top, end) = (land(a(k.r0, k.c0)), land(a(k.r1, k.c1)));
+                t.sheet = to;
+                t.area = Area { r0: top.row, c0: top.col, r1: end.row, c1: end.col };
+            }
+        }
+        let bypass = self.wprot.bypass;
+        self.wprot.bypass = true;
+        let free = self.calc.free_arrays;
+        self.calc.free_arrays = true;
+        let out = self.move_write(sheet, to, src, dest, content, formats, tables, &arrays, &step);
+        self.wprot.bypass = bypass;
+        self.calc.free_arrays = free;
+        let mut out = out?;
+        for (list, is_link) in [(links, true), (chips, false)] {
+            if list.is_empty() {
+                continue;
+            }
+            let e = if is_link { self.apply_links(&list, true) } else { self.apply_chips(&list, true) };
+            self.record(if is_link { Tx::Links(list) } else { Tx::Chips(list) });
+            out = out.join(Effect { cells: self.present(e.cells), ..e });
+        }
+        self.graph.built = false;
+        let changed = self.recalc_all();
+        out.cells.extend(self.present(changed));
+        Ok((out, say("Cells moved.")))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn move_write(&mut self, sheet: usize, to: usize, src: Area, dest: Area, content: std::collections::BTreeMap<(usize, u32, u32), String>, formats: std::collections::BTreeMap<(usize, u32, u32), (String, String)>, tables: Vec<crate::table::Table>, arrays: &[((usize, Addr), (u32, u32))], step: &crate::cellshift::Move) -> Result<Effect, EngineError> {
+        let mut out = Effect::default();
+        if tables != self.tables {
+            let before = std::mem::replace(&mut self.tables, tables.clone());
+            self.record(Tx::Tables { before, after: tables });
+            self.graph.built = false;
+            out.tables = true;
+        }
+        let moved: Vec<_> = arrays.iter().map(|&((_, ad), d)| ((to, a((i64::from(ad.row) + step.rows) as u32, (i64::from(ad.col) + step.cols) as u32)), d)).collect();
+        for (k, _) in arrays {
+            self.arrays.remove(k);
+        }
+        for &(k, d) in &moved {
+            self.arrays.insert(k, d);
+        }
+        let mut order = vec![to, sheet];
+        order.extend(content.keys().map(|k| k.0));
+        let mut done = Vec::new();
+        for s in order {
+            if done.contains(&s) {
+                continue;
+            }
+            done.push(s);
+            let shapes: Vec<(Addr, Option<String>, Option<String>)> = formats.iter().filter(|(k, _)| k.0 == s).map(|(k, f)| (a(k.1, k.2), Some(f.0.clone()), Some(f.1.clone()))).collect();
+            let edits: Vec<(Addr, String)> = content.iter().filter(|(k, _)| k.0 == s).map(|(k, v)| (a(k.1, k.2), v.clone())).collect();
+            out = out.join(self.write_formatted(s, &shapes, &edits)?);
+        }
+        if !arrays.is_empty() {
+            self.record(Tx::Arrays { before: arrays.to_vec(), after: moved });
+        }
+        let was = self.sheets[sheet].merges.clone();
+        let inside = |m: &Area, k: &Area| m.r0 >= k.r0 && m.r1 <= k.r1 && m.c0 >= k.c0 && m.c1 <= k.c1;
+        let carried: Vec<Area> = was.iter().filter(|m| inside(m, &src)).map(|m| Area { r0: (i64::from(m.r0) + step.rows) as u32, r1: (i64::from(m.r1) + step.rows) as u32, c0: (i64::from(m.c0) + step.cols) as u32, c1: (i64::from(m.c1) + step.cols) as u32 }).collect();
+        for s in if to == sheet { vec![sheet] } else { vec![to, sheet] } {
+            let before = self.sheets[s].merges.clone();
+            let mut after: Vec<Area> = before.iter().filter(|m| !(s == sheet && inside(m, &src)) && !(s == to && inside(m, &dest))).copied().collect();
+            if s == to {
+                after.extend(carried.iter().copied());
+            }
+            if after != before {
+                self.sheets[s].merges = after.clone();
+                self.record(Tx::Merges { sheet: s, before, after });
+                out = out.join(Effect { merges: Some(s), ..Effect::default() });
+            }
+        }
+        let (mut before, mut after) = (Vec::new(), Vec::new());
+        for (key, (_, e)) in self.names.iter_mut() {
+            let old = e.clone();
+            if crate::cellshift::follow(e, "\u{0}", "\u{0}", step) {
+                before.push((key.clone(), old));
+                after.push((key.clone(), e.clone()));
+            }
+        }
+        if !before.is_empty() {
+            self.record(Tx::Names { before, after });
+            out.names = true;
+        }
+        for (i, valid, rules) in self.rewrite_rules(&|e, own| crate::cellshift::follow(e, own, own, step)) {
+            if valid != self.sheets[i].valid {
+                self.record(Tx::Valid { sheet: i, before: valid, after: self.sheets[i].valid.clone() });
+                out = out.join(Effect { valid: Some(i), ..Effect::default() });
+            }
+            if rules != self.sheets[i].rules {
+                self.record(Tx::Rules { sheet: i, before: rules, after: self.sheets[i].rules.clone() });
+                out = out.join(Effect { rules: Some(i), ..Effect::default() });
+            }
+        }
+        Ok(out)
+    }
+
+    fn refuse<T>(&mut self, why: &str) -> Result<T, EngineError> {
+        self.wprot.refusal = why.to_string();
+        Err(EngineError::Protected(why.to_string()))
     }
 
     fn t_checkbox(&mut self, sheet: usize, p: &[String]) -> Out {
@@ -1177,6 +1413,7 @@ impl Workbook {
                             continue;
                         }
                     }
+                    let raw = self.mark(if op.is_empty() || op == "none" { ss } else { sheet }, if op.is_empty() || op == "none" { from } else { to }, raw);
                     edits.push((to, raw));
                 }
                 if matches!(what.as_str(), "all" | "formats" | "") {
@@ -1264,7 +1501,7 @@ impl Workbook {
     fn t_complete(&mut self, sheet: usize, p: &[String]) -> Out {
         let (Ok(row), Ok(col)) = (arg(p, 1).parse::<u32>(), arg(p, 2).parse::<u32>()) else { return bad("bad cell") };
         let typed = arg(p, 3);
-        if typed.is_empty() || typed.starts_with(['=', '\'']) || !matches!(Value::parse_input(typed), Value::Text(_)) {
+        if typed.is_empty() || typed.starts_with(['=', '\'']) || !matches!(Value::parse_typed(typed), Value::Text(_)) {
             return Ok((Effect::default(), String::new()));
         }
         let lower = typed.to_lowercase();

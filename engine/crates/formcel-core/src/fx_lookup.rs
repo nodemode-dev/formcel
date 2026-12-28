@@ -174,7 +174,9 @@ impl Eval<'_> {
                 if a.len() < 3 || a.len() > 5 {
                     return Err(ErrKind::Na);
                 }
+                let seen = self.by_text.borrow().len();
                 let Arg::R(s, ar) = self.arg(&a[0]).pipe_ref()? else { return Err(ErrKind::Value) };
+                self.by_text.borrow_mut().truncate(seen);
                 let (dr, dc) = (self.n(a, 1)?.trunc(), self.n(a, 2)?.trunc());
                 let h = match fx_text::given(a, 3) {
                     Some(_) => self.n(a, 3)?.trunc(),
@@ -192,7 +194,9 @@ impl Eval<'_> {
                 if r0 < 0.0 || c0 < 0.0 || r1 >= f64::from(MAX_ROWS) || c1 >= f64::from(MAX_COLS) {
                     return Err(ErrKind::Ref);
                 }
-                Ok(Arg::R(s, Area { r0: r0 as u32, c0: c0 as u32, r1: r1 as u32, c1: c1 as u32 }))
+                let area = Area { r0: r0 as u32, c0: c0 as u32, r1: r1 as u32, c1: c1 as u32 };
+                self.by_text.borrow_mut().push((s, area));
+                Ok(Arg::R(s, area))
             })(),
             "INDIRECT" => (|| {
                 if a.is_empty() || a.len() > 2 {
@@ -206,7 +210,13 @@ impl Eval<'_> {
                 let text = if a1 { text } else { crate::r1c1::to_a1_text(text.trim(), self.at.unwrap_or(Addr { row: 0, col: 0 })) };
                 let e = crate::formula::parse(text.trim()).ok_or(ErrKind::Ref)?;
                 match e {
-                    Expr::Ref(..) | Expr::Range(..) | Expr::Name(_) | Expr::Table(..) => self.arg(&e).pipe_ref(),
+                    Expr::Ref(..) | Expr::Range(..) | Expr::Name(_) | Expr::Table(..) => {
+                        let r = self.arg(&e).pipe_ref();
+                        if let Ok(Arg::R(s, area)) = &r {
+                            self.by_text.borrow_mut().push((*s, *area));
+                        }
+                        r
+                    }
                     _ => Err(ErrKind::Ref),
                 }
             })(),

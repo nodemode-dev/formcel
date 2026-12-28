@@ -28,6 +28,8 @@
     "allow-window-store-set",
     "allow-opened-take",
     "allow-opened-read",
+    "allow-close-seen",
+    "allow-close-now",
     "core:webview:allow-set-webview-zoom"
   ]
 }

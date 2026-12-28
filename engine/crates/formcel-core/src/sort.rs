@@ -277,7 +277,7 @@ impl Workbook {
                 let raw = self.input(sheet, from);
                 let shift = i64::from(dst) - i64::from(src);
                 let raw = if raw.starts_with('=') { if across { offset_text(&raw, 0, shift) } else { offset_text(&raw, shift, 0) } } else { raw };
-                edits.push((to, raw));
+                edits.push((to, self.mark(sheet, from, raw)));
                 let style = self.styles.get(&(sheet, from)).map(|s| s.0.clone()).unwrap_or_default();
                 let code = self.codes.get(&(sheet, from)).map(|c| c.0.clone()).unwrap_or_default();
                 formats.push((to, Some(style), Some(code)));
@@ -286,8 +286,7 @@ impl Workbook {
             }
         }
         let mark = self.undo_mark();
-        let mut out = Effect { cells: self.apply(sheet, &edits)?, ..Effect::default() };
-        out = out.join(self.put_formats(sheet, &formats)?);
+        let mut out = self.write_formatted(sheet, &formats, &edits)?;
         let changes: Vec<_> = links_after.into_iter().filter_map(|(k, after)| {
             let before = self.links.get(&k).cloned();
             (before != after).then_some((k, before, after))

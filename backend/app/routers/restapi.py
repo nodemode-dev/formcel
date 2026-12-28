@@ -34,6 +34,7 @@ def sheet_index(b, sheet: str) -> int:
 def commit(b) -> None:
     b.modified = now()
     store()._write(b)
+    store().hub.publish(b.id, {"type": "reload"}, None)
 
 
 def bad(e: Exception) -> HTTPException:

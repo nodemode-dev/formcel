@@ -7,6 +7,7 @@ export type Request =
   | { id: number; op: 'apply'; book: number; sheet: number; edits: Edit[]; remote?: boolean }
   | { id: number; op: 'prot'; book: number; kind: ProtKind; sheet: number; r0?: number; c0?: number; r1?: number; c1?: number; a?: string; b?: string; on?: boolean; flag?: number }
   | { id: number; op: 'load'; book: number; sheet: number; edits: Edit[] }
+  | { id: number; op: 'kept.load'; book: number; sheet: number; cells: [number, number][] }
   | { id: number; op: 'sheet.add'; book: number; name: string }
   | { id: number; op: 'sheet.names'; book: number }
   | { id: number; op: 'shift'; book: number; sheet: number; rows: boolean; at: number; n: number; insert: boolean }
@@ -113,8 +114,9 @@ export type Dir = 'up' | 'down' | 'left' | 'right';
 export type Edit = [row: number, col: number, raw: string];
 
 export type SortKeySpec = [number, boolean] | [number, boolean, 'list' | 'fill' | 'font' | 'icon', string];
-export type Cell = [row: number, col: number, text: string, formula?: string, numeric?: boolean, color?: string, link?: boolean];
-export type Changed = [sheet: number, row: number, col: number, text: string, formula?: string, numeric?: boolean, color?: string, link?: boolean];
+export const KEPT = '\u0002';
+export type Cell = [row: number, col: number, text: string, formula?: string, numeric?: boolean, color?: string, link?: boolean, kept?: boolean];
+export type Changed = [sheet: number, row: number, col: number, text: string, formula?: string, numeric?: boolean, color?: string, link?: boolean, kept?: boolean];
 export type LinkChange = [sheet: number, row: number, col: number, target: string];
 export type RecordItem = [id: string, kind: string, payload: string];
 export type FormatChange = [sheet: number, row: number, col: number, code: string];
@@ -132,12 +134,14 @@ export interface Effect {
   changes: Changed[];
   shift: Shift | null;
   more?: Shift[];
+  also?: [tag: string, sheet: number][];
   message?: string;
   formats: FormatChange[];
   styles: StyleChange[];
   merges: number | null;
   theme: boolean;
   named: boolean;
+  names?: boolean;
   rules: number | null;
   filter: number | null;
   valid: number | null;

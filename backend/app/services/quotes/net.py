@@ -6,6 +6,7 @@ import urllib.parse
 import urllib.request
 from collections import deque
 
+from .. import aiclient
 from . import settings
 from .model import NotConfigured, QuoteError, RateLimited, Unavailable
 
@@ -42,7 +43,7 @@ def get(provider: str, url: str, params: dict | None = None, headers: dict | Non
     pace(provider)
     req = urllib.request.Request(full, headers={"User-Agent": "FormCel/0.37 (+local spreadsheet)", "Accept": "*/*", **(headers or {})})
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+        with (aiclient.open_keyed(req, TIMEOUT) if headers else urllib.request.urlopen(req, timeout=TIMEOUT)) as r:
             body = r.read(MAX_BYTES + 1)
             ctype = r.headers.get("Content-Type", "")
     except urllib.error.HTTPError as e:

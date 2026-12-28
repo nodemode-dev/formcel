@@ -1,6 +1,7 @@
 import { getCommand, runCommand } from './commands';
 import { icon } from './icons';
 import { MENU_PAD, barFloor, menuCap, moreHint, showMore } from './menu-fit';
+import { rootZoom } from './ui-scale';
 
 export interface MenuLeaf {
   cmd?: string;
@@ -170,9 +171,11 @@ class Popup {
     st.maxHeight = `${menuCap(floor)}px`;
     this.list.scrollTop = 0;
     const r = this.el.getBoundingClientRect();
-    const left = x + r.width > window.innerWidth - 4 ? Math.max(4, flipX - r.width) : x;
+    const z = rootZoom();
+    const w = r.width / z;
+    const left = x / z + w > window.innerWidth / z - 4 ? Math.max(4, flipX / z - w) : x / z;
     st.left = `${left}px`;
-    st.top = `${Math.max(floor, Math.min(y, window.innerHeight - r.height - 4))}px`;
+    st.top = `${Math.max(floor, Math.min(y / z, (window.innerHeight - r.height) / z - 4))}px`;
     showMore(this.el, this.list, true);
     st.visibility = '';
   }
@@ -279,7 +282,7 @@ export class MenuBar {
     });
     document.getElementById('overlay-root')!.appendChild(p.el);
     const r = this.buttons[i].getBoundingClientRect();
-    p.place(r.left, r.bottom + 4, r.left, r.bottom + 4);
+    p.place(r.left, r.bottom + 4, r.left, r.bottom / rootZoom() + 4);
     if (focus) p.items()[0]?.focus();
   }
 

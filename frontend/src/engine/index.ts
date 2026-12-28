@@ -110,6 +110,10 @@ export class EngineClient {
     return Number(await this.call({ op: 'load', book, sheet, edits }));
   }
 
+  async loadKept(book: number, sheet: number, cells: [number, number][]): Promise<void> {
+    if (cells.length) await this.call({ op: 'kept.load', book, sheet, cells });
+  }
+
   async addSheet(book: number, name: string): Promise<number> {
     return Number(await this.call({ op: 'sheet.add', book, name }));
   }

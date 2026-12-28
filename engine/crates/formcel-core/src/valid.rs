@@ -272,7 +272,7 @@ impl Workbook {
                 None => Value::Error(formula::ErrKind::Name),
             };
         }
-        Value::parse_input(raw)
+        Value::parse_typed(raw)
     }
 
     fn list_values(&self, sheet: usize, v: &Validation, a: Addr) -> Vec<Value> {

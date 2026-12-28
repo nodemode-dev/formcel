@@ -12,6 +12,7 @@ export interface Host {
   open(): { id: string; book: number; sheets: string[] } | null;
   status(text: string, error?: boolean): void;
   reload(): void;
+  patched(event: Record<string, unknown>): void;
 }
 
 interface Note { text: string; author: string; time: string }
@@ -128,6 +129,7 @@ export class Collab {
   private sheets: string[] = [];
   private snap: Snapshot = { notes: {}, threads: [], people: [] };
   private source: EventSource | null = null;
+  private missed = false;
   private others = new Map<string, { user: string; sheet: number; row: number; col: number }>();
   private activity: string[] = [];
   private seen = 0;
@@ -240,6 +242,7 @@ export class Collab {
   detach(): void {
     this.source?.close();
     this.source = null;
+    this.missed = false;
     this.others.clear();
     this.id = '';
     this.side.dataset.open = 'false';
@@ -296,6 +299,7 @@ export class Collab {
       this.source = s;
       s.onmessage = (m) => void this.onEvent(JSON.parse(m.data as string) as Record<string, unknown>);
       s.onerror = () => {
+        if (this.source === s) this.missed = true;
         if (s.readyState === EventSource.CLOSED && this.source === s) window.setTimeout(() => { if (this.source === s) this.connect(); }, 3000);
       };
     }, () => undefined);
@@ -304,6 +308,10 @@ export class Collab {
   private async onEvent(ev: Record<string, unknown>): Promise<void> {
     const type = String(ev.type);
     if (type === 'hello') {
+      if (this.missed) {
+        this.missed = false;
+        this.host.reload();
+      }
       for (const p of (ev.people as { client: string; user: string; sheet?: number; row?: number; col?: number }[]) ?? []) {
         if (p.client !== clientId && p.row !== undefined) this.others.set(p.client, { user: p.user, sheet: p.sheet ?? 0, row: p.row, col: p.col ?? 0 });
         else if (p.client !== clientId) this.others.set(p.client, { user: p.user, sheet: 0, row: -1, col: 0 });
@@ -345,6 +353,8 @@ export class Collab {
       void this.loadShares();
     } else if (type === 'reload') {
       this.host.reload();
+    } else if (type === 'patch') {
+      this.host.patched(ev);
     }
   }
 

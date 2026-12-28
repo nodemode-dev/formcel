@@ -50,6 +50,7 @@ pub use store::{Dir, Store};
 pub const HISTORY_LIMIT: usize = 500;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const KEPT: char = '\u{2}';
 pub const MAX_ROWS: u32 = 1_048_576;
 pub const MAX_COLS: u32 = 16_384;
 
@@ -64,17 +65,25 @@ pub enum Value {
 
 impl Value {
     pub fn parse_input(raw: &str) -> Value {
-        Value::parse_with_fmt(raw).0
+        Value::parse_formatted(raw, false).0
+    }
+
+    pub fn parse_typed(raw: &str) -> Value {
+        Value::parse_formatted(raw, true).0
     }
 
     pub fn parse_with_fmt(raw: &str) -> (Value, Option<Fmt>) {
-        let v = Value::parse_plain(raw);
+        Value::parse_formatted(raw, true)
+    }
+
+    fn parse_formatted(raw: &str, typed: bool) -> (Value, Option<Fmt>) {
+        let v = Value::parse_plain(raw, typed);
         let t = raw.trim();
-        let dec = |s: &str| if s.contains('.') { 2 } else { 0 };
+        let dec = |s: &str| if s.contains(locale::current().decimal()) { 2 } else { 0 };
         match v {
             Value::Number(n) if t.contains('$') => (Value::Number(n), Some(Fmt::Currency(dec(t)))),
-            Value::Number(n) if t.ends_with('%') => (Value::Number(n), Some(Fmt::Percent(dec(t)))),
-            Value::Text(_) => match numfmt::parse(t) {
+            Value::Number(n) if t.trim_end_matches(')').ends_with('%') => (Value::Number(n), Some(Fmt::Percent(dec(t)))),
+            Value::Text(_) => match if typed { numfmt::parse_typed(t) } else { numfmt::parse(t) } {
                 Some((n, f)) => (Value::Number(n), Some(f)),
                 None => (v, None),
             },
@@ -82,7 +91,7 @@ impl Value {
         }
     }
 
-    fn parse_plain(raw: &str) -> Value {
+    fn parse_plain(raw: &str, typed: bool) -> Value {
         if let Some(rest) = raw.strip_prefix('\'') {
             return if rest.is_empty() { Value::Empty } else { Value::Text(rest.to_string()) };
         }
@@ -100,15 +109,22 @@ impl Value {
                 return Value::Error(e);
             }
         }
+        if let Some(inner) = t.strip_prefix('(').and_then(|r| r.strip_suffix(')')).map(str::trim).filter(|_| typed) {
+            if !inner.starts_with(['-', '+', '(', '\'']) && !inner.contains("$-") {
+                if let Value::Number(n) = Value::parse_plain(inner, typed) {
+                    return Value::Number(-n);
+                }
+            }
+        }
         if let Some(local) = locale::normalize_input(t) {
             let (body, pct) = local.strip_suffix('%').map_or((local.as_str(), false), |b| (b, true));
             if let Ok(n) = body.trim().parse::<f64>() {
-                if n.is_finite() && !body.contains(['e', 'E', 'i', 'n', 'N']) {
+                if n.is_finite() && !body.contains(['i', 'n', 'N']) {
                     return Value::Number(if pct { n / 100.0 } else { n });
                 }
             }
         }
-        let plain = t.replace(',', "");
+        let plain = ungroup(t);
         if let Ok(n) = plain.parse::<f64>() {
             if n.is_finite() {
                 return Value::Number(n);
@@ -145,17 +161,30 @@ impl fmt::Display for Value {
         match self {
             Value::Empty => Ok(()),
             Value::Number(n) => {
-                let n = eval::sig15(*n);
-                if n.fract() == 0.0 && n.abs() < 1e15 {
-                    write!(f, "{}", n as i64)
+                let r = eval::sig15(*n);
+                if r != 0.0 && (r.abs() >= 1e21 || r.abs() < 1e-9) {
+                    let s = format!("{r:E}");
+                    match s.split_once('E') {
+                        Some((m, p)) if !p.starts_with('-') => write!(f, "{m}E+{p}"),
+                        _ => f.write_str(&s),
+                    }
                 } else {
-                    write!(f, "{}", n)
+                    f.write_str(&plain_number(*n))
                 }
             }
             Value::Text(s) => f.write_str(s),
             Value::Bool(b) => f.write_str(if *b { "TRUE" } else { "FALSE" }),
             Value::Error(e) => f.write_str(e.text()),
         }
+    }
+}
+
+fn plain_number(n: f64) -> String {
+    let n = eval::sig15(n);
+    if n.fract() == 0.0 && n.abs() < 1e15 {
+        format!("{}", n as i64)
+    } else {
+        format!("{n}")
     }
 }
 
@@ -289,6 +318,48 @@ impl Formula {
     }
 }
 
+fn ungroup(t: &str) -> String {
+    let body = t.trim_start_matches(['-', '+', '$']);
+    let int = body.split(['.', '%', 'e', 'E']).next().unwrap_or_default().trim_end();
+    let grouped = int.split(',').enumerate().all(|(i, p)| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()) && if i == 0 { p.len() <= 3 } else { p.len() == 3 });
+    if int.contains(',') && grouped && !body[int.len()..].contains(',') {
+        t.replace(',', "")
+    } else {
+        t.to_string()
+    }
+}
+
+fn reads_as(text: &str, n: f64) -> bool {
+    matches!(Value::parse_typed(text), Value::Number(m) if (m - n).abs() <= n.abs() * 1e-12)
+}
+
+fn full_text(n: f64, f: Fmt) -> String {
+    let plain = || locale::localize_number(&plain_number(n));
+    let full = match f {
+        Fmt::Percent(_) => Some(locale::localize_number(&format!("{}%", plain_number(n * 100.0)))),
+        Fmt::Elapsed { .. } => (n >= 0.0).then(|| clock_text(n, false)),
+        Fmt::Fraction(_) => None,
+        Fmt::Currency(_) => {
+            let digits = plain_number(n).split_once('.').map_or(0, |(_, d)| d.len().min(15));
+            numfmt::show(n, Fmt::Currency(digits as u8))
+        }
+        Fmt::Time { ampm, .. } => (0.0..1.0).contains(&n).then(|| clock_text(n, ampm)),
+        Fmt::DateTime { ampm, .. } => numfmt::show(n, Fmt::Date).map(|d| format!("{d} {}", clock_text(n - n.floor(), ampm))),
+        Fmt::Date => None,
+    };
+    full.filter(|t| reads_as(t, n) || matches!(f, Fmt::Time { .. } | Fmt::DateTime { .. } | Fmt::Elapsed { .. }) && matches!(Value::parse_typed(t), Value::Number(m) if (m - n).abs() < 1e-8)).unwrap_or_else(plain)
+}
+
+fn clock_text(day: f64, ampm: bool) -> String {
+    let ms = (day * 86_400_000.0).round() as i64;
+    let (h, m, s) = (ms / 3_600_000, ms / 60_000 % 60, format!("{:06.3}", (ms % 60_000) as f64 / 1000.0));
+    if ampm {
+        format!("{}:{m:02}:{s} {}", if h % 12 == 0 { 12 } else { h % 12 }, if h < 12 { "AM" } else { "PM" })
+    } else {
+        format!("{h}:{m:02}:{s}")
+    }
+}
+
 fn is_formula(raw: &str) -> bool {
     let t = raw.trim_start();
     t.starts_with('=') && t.len() > 1
@@ -349,6 +420,8 @@ struct Lost {
     links: Vec<(Key, Option<String>, Option<String>)>,
     chips: Vec<(Key, Option<String>, Option<String>)>,
     objects: Vec<objects::Anchor>,
+    names: Vec<(String, Expr, String)>,
+    other_rules: Vec<(usize, Vec<valid::Validation>, Vec<cf::Rule>)>,
 }
 
 pub type Changed = Vec<(usize, Addr, Value)>;
@@ -371,11 +444,13 @@ pub struct Effect {
     pub merges: Option<usize>,
     pub theme: bool,
     pub named: bool,
+    pub names: bool,
     pub rules: Option<usize>,
     pub filter: Option<usize>,
     pub valid: Option<usize>,
     pub tables: bool,
     pub objects: Option<usize>,
+    pub also: Vec<(char, usize)>,
 }
 
 fn moved_addr(sheet: usize, a: Addr, s: &Shift) -> Option<Addr> {
@@ -400,6 +475,14 @@ fn moved_addr(sheet: usize, a: Addr, s: &Shift) -> Option<Addr> {
 
 impl Effect {
     fn join(mut self, o: Effect) -> Effect {
+        for (tag, mine, theirs) in [('=', self.merges, o.merges), ('!', self.rules, o.rules), ('?', self.valid, o.valid)] {
+            if let (Some(a), Some(b)) = (mine, theirs) {
+                if a != b {
+                    self.also.push((tag, a));
+                }
+            }
+        }
+        self.also.extend(o.also);
         self.rules = o.rules.or(self.rules);
         self.tables |= o.tables;
         self.valid = o.valid.or(self.valid);
@@ -407,6 +490,7 @@ impl Effect {
         self.filter = o.filter.or(self.filter);
         self.theme |= o.theme;
         self.named |= o.named;
+        self.names |= o.names;
         for s in o.more.iter().chain(o.shift.iter()) {
             self.cells = std::mem::take(&mut self.cells).into_iter().filter_map(|(sh, ad, v)| moved_addr(sh, ad, s).map(|ad| (sh, ad, v))).collect();
             self.formats = std::mem::take(&mut self.formats).into_iter().filter_map(|(sh, ad, v)| moved_addr(sh, ad, s).map(|ad| (sh, ad, v))).collect();
@@ -451,6 +535,7 @@ enum Tx {
     Records(Vec<records::RecChange>),
     WhatIf { before: Vec<String>, after: Vec<String> },
     Arrays { before: Vec<(Key, (u32, u32))>, after: Vec<(Key, (u32, u32))> },
+    Names { before: Vec<(String, Expr)>, after: Vec<(String, Expr)> },
 }
 
 #[derive(Debug)]
@@ -834,6 +919,8 @@ impl Workbook {
             formula::rename_refs(e, &old, name);
         }
         self.rekey_sheet_names(&old, name);
+        self.rewrite_rules(&|e, _| formula::rename_refs(e, &old, name));
+        self.clear_history();
         self.graph.built = false;
         self.recalc_all();
         Ok(())
@@ -866,9 +953,9 @@ impl Workbook {
         let mut tx = Vec::with_capacity(edits.len());
         let mut seeds = Vec::with_capacity(edits.len());
         for (a, raw) in edits {
-            let before = self.input(sheet, *a);
+            let before = self.step_text(sheet, *a);
             self.set_raw(sheet, *a, raw);
-            let after = self.input(sheet, *a);
+            let after = self.step_text(sheet, *a);
             if before != after {
                 tx.push(Change { sheet, addr: *a, before, after });
             }
@@ -926,32 +1013,44 @@ impl Workbook {
     fn const_text(&self, sheet: usize, a: Addr, v: &Value) -> String {
         let Some(c) = self.code_of(&(sheet, a)) else {
             if let Value::Text(s) = v {
-                if s.starts_with(['\'', '=']) || !matches!(Value::parse_input(s), Value::Text(_)) {
+                if s.starts_with(['\'', '=']) || !matches!(Value::parse_typed(s), Value::Text(_)) {
                     return format!("'{s}");
                 }
             }
-            return self.shown(sheet, a, v.clone()).to_string();
+            let shown = match (v, self.fmts.get(&(sheet, a))) {
+                (Value::Number(n), None) => locale::localize_number(&plain_number(*n)),
+                _ => self.shown(sheet, a, v.clone()).to_string(),
+            };
+            return match (v, self.fmts.get(&(sheet, a))) {
+                (Value::Number(n), Some(f)) if !reads_as(&shown, *n) => full_text(*n, *f),
+                _ => shown,
+            };
         };
+        if let Value::Text(s) = v {
+            if c.1.class() != fmtcode::Class::Text && (s.starts_with(['\'', '=']) || !matches!(Value::parse_typed(s), Value::Text(_))) {
+                return format!("'{s}");
+            }
+        }
         let Value::Number(n) = v else { return v.to_string() };
         let n = *n;
         let as_fmt = match c.1.class() {
             fmtcode::Class::Date if n.fract() == 0.0 => Some(Fmt::Date),
             fmtcode::Class::Date | fmtcode::Class::DateTime => Some(if n.fract() == 0.0 { Fmt::Date } else { Fmt::DateTime { secs: true, ampm: true } }),
             fmtcode::Class::Time => Some(Fmt::Time { secs: true, ampm: true }),
-            fmtcode::Class::Percent => return format!("{}%", Value::Number(eval::sig15(n * 100.0))),
+            fmtcode::Class::Percent => return locale::localize_number(&format!("{}%", plain_number(n * 100.0))),
             _ => None,
         };
-        as_fmt.and_then(|f| numfmt::show(n, f)).filter(|t| matches!(Value::parse_input(t), Value::Number(m) if (m - n).abs() < 1e-9)).unwrap_or_else(|| v.to_string())
+        as_fmt.and_then(|f| numfmt::show(n, f)).filter(|t| matches!(Value::parse_input(t), Value::Number(m) if (m - n).abs() < 1e-9)).unwrap_or_else(|| locale::localize_number(&plain_number(n)))
     }
 
     pub fn meta(&self, sheet: usize, a: Addr) -> wire::Meta {
         let v = self.sheets.get(sheet).and_then(|s| s.cells.get(a));
         let num = matches!(v, Some(Value::Number(_)));
         let code = self.code_of(&(sheet, a));
-        let quoted = matches!(v, Some(Value::Text(s)) if s.starts_with(['\'', '=']) || !matches!(Value::parse_input(s), Value::Text(_)));
-        let raw = self.formula_text(sheet, a).or_else(|| ((code.is_some() || quoted) && !self.spilled.contains_key(&(sheet, a))).then(|| self.input(sheet, a)).filter(|s| !s.is_empty()));
+        let quoted = matches!(v, Some(Value::Text(s)) if s.starts_with(['\'', '=']) || !matches!(Value::parse_typed(s), Value::Text(_)));
+        let raw = self.formula_text(sheet, a).or_else(|| ((code.is_some() || quoted || self.fmts.contains_key(&(sheet, a))) && !self.spilled.contains_key(&(sheet, a))).then(|| self.input(sheet, a)).filter(|s| !s.is_empty()));
         let color = code.zip(v).and_then(|(c, v)| c.1.render(v)).and_then(|(_, col)| col).map(fmtcode::Color::rgb);
-        (raw, num, color, self.has_link(sheet, a))
+        (raw, num, color, self.has_link(sheet, a), self.is_kept(sheet, a))
     }
 
     pub fn format_code(&self, sheet: usize, a: Addr) -> Option<String> {
@@ -971,6 +1070,8 @@ impl Workbook {
             Fmt::Date => "m/d/yyyy".to_string(),
             Fmt::Time { secs, ampm } => format!("h:mm{}{}", if secs { ":ss" } else { "" }, if ampm { " AM/PM" } else { "" }),
             Fmt::DateTime { secs, ampm } => format!("m/d/yyyy h:mm{}{}", if secs { ":ss" } else { "" }, if ampm { " AM/PM" } else { "" }),
+            Fmt::Elapsed { secs } => format!("[h]:mm{}", if secs { ":ss" } else { "" }),
+            Fmt::Fraction(d) => format!("# {0}/{0}", "?".repeat(d as usize)),
         };
         let mut out: Vec<(Addr, String)> = self.fmts.iter().filter(|((s, a), _)| *s == sheet && !self.codes.contains_key(&(*s, *a))).map(|((_, a), f)| (*a, code(f))).collect();
         out.sort_by_key(|(a, _)| (a.row, a.col));
@@ -1193,6 +1294,64 @@ impl Workbook {
         }
     }
 
+    pub fn is_kept(&self, sheet: usize, a: Addr) -> bool {
+        let k = (sheet, a);
+        if self.spilled.contains_key(&k) || self.code_of(&k).is_none_or(|c| c.1.class() != fmtcode::Class::Text) {
+            return false;
+        }
+        self.formulas.contains_key(&k) || matches!(self.sheets.get(sheet).and_then(|s| s.cells.get(a)), Some(Value::Number(_) | Value::Bool(_) | Value::Error(_)))
+    }
+
+    pub(crate) fn mark(&self, sheet: usize, a: Addr, raw: String) -> String {
+        if !raw.is_empty() && self.is_kept(sheet, a) {
+            format!("{KEPT}{raw}")
+        } else {
+            raw
+        }
+    }
+
+    pub(crate) fn keyed(&self, sheet: usize, a: Addr) -> String {
+        self.mark(sheet, a, self.input(sheet, a))
+    }
+
+    pub(crate) fn step_text(&self, sheet: usize, a: Addr) -> String {
+        let text = self.input(sheet, a);
+        let typed = self.formulas.contains_key(&(sheet, a)) || matches!(self.sheets.get(sheet).and_then(|s| s.cells.get(a)), Some(Value::Number(_) | Value::Bool(_) | Value::Error(_)));
+        if typed && !text.is_empty() {
+            format!("{KEPT}{text}")
+        } else {
+            text
+        }
+    }
+
+    pub fn kept(&self, sheet: usize) -> Vec<Addr> {
+        let mut out: Vec<Addr> = self.codes.keys().chain(self.styles.keys()).filter(|(s, a)| *s == sheet && self.is_kept(*s, *a)).map(|k| k.1).collect();
+        out.sort_by_key(|a| (a.row, a.col));
+        out.dedup();
+        out
+    }
+
+    pub fn load_kept(&mut self, sheet: usize, cells: &[Addr]) -> Result<usize, EngineError> {
+        for a in cells {
+            self.check(sheet, *a)?;
+        }
+        let mut n = 0;
+        for a in cells {
+            if self.formulas.contains_key(&(sheet, *a)) {
+                continue;
+            }
+            if let Some(Value::Text(t)) = self.sheets[sheet].cells.get(*a) {
+                let raw = format!("{KEPT}{t}");
+                self.set_raw(sheet, *a, &raw);
+                n += 1;
+            }
+        }
+        if n > 0 {
+            self.recalc_all();
+        }
+        Ok(n)
+    }
+
     pub fn formula_text(&self, sheet: usize, a: Addr) -> Option<String> {
         if let Some(t) = self.array_formula(sheet, a) {
             return Some(t);
@@ -1266,7 +1425,8 @@ impl Workbook {
     fn set_raw(&mut self, sheet: usize, a: Addr, raw: &str) {
         let k = (sheet, a);
         self.spilled.remove(&k);
-        let as_text = self.code_of(&k).is_some_and(|c| c.1.class() == fmtcode::Class::Text);
+        let (raw, forced) = raw.strip_prefix(KEPT).map_or((raw, false), |r| (r, true));
+        let as_text = !forced && self.code_of(&k).is_some_and(|c| c.1.class() == fmtcode::Class::Text);
         if as_text {
             if self.formulas.remove(&k).is_some() {
                 self.graph.remove(&k);
@@ -1319,6 +1479,7 @@ impl Workbook {
             Expr::Bin(Op::Add | Op::Sub, a, b) => match (self.infer(sheet, a), self.infer(sheet, b)) {
                 (Some(f), None) | (None, Some(f)) if f.is_date() => Some(f),
                 (Some(f @ Fmt::Currency(_)), _) | (_, Some(f @ Fmt::Currency(_))) => Some(f),
+                (Some(f @ Fmt::Elapsed { .. }), g) | (g, Some(f @ Fmt::Elapsed { .. })) if !g.is_some_and(Fmt::is_date) => Some(f),
                 _ => None,
             },
             Expr::Bin(Op::Mul | Op::Div, a, b) => match (self.infer(sheet, a), self.infer(sheet, b)) {
@@ -1608,7 +1769,7 @@ impl Workbook {
             self.sheets[s.sheet].filter = shift_span(f.area, s).map(|area| f.shifted(area, s.rows, &index));
         }
         self.unspill_all();
-        let lost: HashMap<Addr, String> = self.formulas.iter().filter(|((sh, a), _)| *sh == s.sheet && moved(*a).is_none()).map(|((_, a), f)| (*a, f.text())).collect();
+        let lost: HashMap<Addr, String> = self.formulas.iter().filter(|((sh, a), _)| *sh == s.sheet && moved(*a).is_none()).map(|((_, a), f)| (*a, format!("{KEPT}{}", f.text()))).collect();
         let target = self.sheets[s.sheet].name.clone();
         let names = self.sheet_names();
         let mut rewritten = Vec::new();
@@ -1620,9 +1781,14 @@ impl Workbook {
                 }
             }
         }
-        for (_, e) in self.names.values_mut() {
-            formula::shift_refs(e, "\u{0}", &target, s.rows, s.at, s.delta);
+        for (key, (_, e)) in self.names.iter_mut() {
+            let before = e.clone();
+            if formula::shift_refs(e, "\u{0}", &target, s.rows, s.at, s.delta) {
+                lost_fmt.names.push((key.clone(), before, formula::to_text(e)));
+            }
         }
+        lost_fmt.other_rules = self.rewrite_rules(&|e, own| formula::shift_refs(e, own, &target, s.rows, s.at, s.delta));
+        lost_fmt.other_rules.retain(|r| r.0 != s.sheet);
         self.graph.built = false;
         let values = self.sheets[s.sheet].cells.shift(s.rows, s.at, s.delta);
         let on_sheet: Vec<Key> = self.formulas.keys().filter(|(sh, _)| *sh == s.sheet).copied().collect();
@@ -1638,7 +1804,16 @@ impl Workbook {
             }
         }
         self.shift_arrays(s);
-        let dropped = values.into_iter().map(|(a, v)| (a, lost.get(&a).cloned().unwrap_or_else(|| self.const_text(s.sheet, a, &v)))).collect();
+        let dropped = values
+            .into_iter()
+            .map(|(a, v)| {
+                let text = lost.get(&a).cloned().unwrap_or_else(|| {
+                    let text = self.const_text(s.sheet, a, &v);
+                    if matches!(v, Value::Text(_) | Value::Empty) { text } else { format!("{KEPT}{text}") }
+                });
+                (a, text)
+            })
+            .collect();
         let fmts: Vec<(Key, Fmt)> = self.fmts.iter().filter(|((sh, _), _)| *sh == s.sheet).map(|(k, f)| (*k, *f)).collect();
         for (k, _) in &fmts {
             self.fmts.remove(k);
@@ -1801,6 +1976,24 @@ impl Workbook {
         Ok(out)
     }
 
+    fn write_formatted(&mut self, sheet: usize, formats: &[(Addr, Option<String>, Option<String>)], edits: &[(Addr, String)]) -> Result<Effect, EngineError> {
+        for (a, _) in edits {
+            self.check(sheet, *a)?;
+        }
+        let spots: Vec<(u32, u32)> = edits.iter().map(|(a, _)| (a.row, a.col)).collect();
+        if let Err(m) = self.guard_cells(sheet, &spots).and_then(|()| self.guard_arrays(sheet, edits)) {
+            self.wprot.refusal.clone_from(&m);
+            return Err(EngineError::Protected(m));
+        }
+        let mut out = self.put_formats(sheet, formats)?;
+        let again = (!out.formats.is_empty() || !out.styles.is_empty()).then(|| self.undo.last().cloned()).flatten();
+        out = out.join(Effect { cells: self.apply(sheet, edits)?, ..Effect::default() });
+        if let Some(t) = again {
+            self.record(t);
+        }
+        Ok(out)
+    }
+
     fn inherit(&mut self, s: Shift) {
         if s.delta <= 0 || s.at == 0 {
             return;
@@ -1862,6 +2055,49 @@ impl Workbook {
             }
         }
         self.rekey_arrays(&map);
+        self.tables.retain_mut(|t| map(t.sheet).map(|n| t.sheet = n).is_some());
+        self.pivots.retain_mut(|p| map(p.sheet).zip(map(p.src_sheet)).map(|(n, src)| (p.sheet, p.src_sheet) = (n, src)).is_some());
+        self.whatif.tables.retain_mut(|t| map(t.sheet).map(|n| t.sheet = n).is_some());
+        self.whatif.scenarios.retain_mut(|t| map(t.sheet).map(|n| t.sheet = n).is_some());
+        self.whatif.models.retain_mut(|m| map(m.0).map(|n| m.0 = n).is_some());
+        self.whatif.last = None;
+    }
+
+    fn rewrite_rules(&mut self, edit: &dyn Fn(&mut Expr, &str) -> bool) -> Vec<(usize, Vec<valid::Validation>, Vec<cf::Rule>)> {
+        let mut before = Vec::new();
+        for (i, s) in self.sheets.iter_mut().enumerate() {
+            let old = (i, s.valid.clone(), s.rules.clone());
+            let own = s.name.clone();
+            let text = |t: &mut String, always: bool| {
+                let body = match t.trim_start().strip_prefix('=') {
+                    Some(x) => x,
+                    None if always => t.as_str(),
+                    None => return,
+                };
+                let Some(mut e) = formula::parse(body) else { return };
+                if edit(&mut e, &own) {
+                    *t = format!("={}", formula::to_text(&e));
+                }
+            };
+            for v in &mut s.valid {
+                text(&mut v.a, false);
+                text(&mut v.b, false);
+            }
+            for r in &mut s.rules {
+                match &mut r.kind {
+                    cf::Kind::Formula(f) => text(f, true),
+                    cf::Kind::Cell { a, b, .. } => {
+                        text(a, false);
+                        text(b, false);
+                    }
+                    _ => {}
+                }
+            }
+            if old.1 != s.valid || old.2 != s.rules {
+                before.push(old);
+            }
+        }
+        before
     }
 
     pub fn insert(&mut self, sheet: usize, rows: bool, at: u32, n: u32) -> Result<Shift, EngineError> {
@@ -1875,10 +2111,21 @@ impl Workbook {
         self.guard(if rows { "insert_rows" } else { "insert_cols" }, sheet, formula::Area::default()).map_err(EngineError::Protected)?;
         let shift = Shift { sheet, rows, at, delta: i64::from(n) };
         self.check_shift_arrays(shift).map_err(EngineError::Protected)?;
+        let last = self.sheets[sheet].cells.extent().map(|e| if rows { e.row } else { e.col });
+        if last.is_some_and(|i| i >= at && i64::from(i) + i64::from(n) >= i64::from(limit)) {
+            return Err(self.no_room(rows));
+        }
         let (dropped, rewritten, lost) = self.do_shift(shift);
         self.inherit(shift);
         self.record(Tx::Shift { shift, dropped, rewritten, lost: Box::new(lost) });
         Ok(shift)
+    }
+
+    fn no_room(&mut self, rows: bool) -> EngineError {
+        let what = if rows { "rows" } else { "columns" };
+        let msg = format!("Nothing was inserted: filled cells would be pushed off the sheet. Clear the last {what} first.");
+        self.wprot.refusal.clone_from(&msg);
+        EngineError::Protected(msg)
     }
 
     pub fn delete(&mut self, sheet: usize, rows: bool, at: u32, n: u32) -> Result<Shift, EngineError> {
@@ -1948,6 +2195,25 @@ impl Workbook {
         Ok(edits.len())
     }
 
+    pub fn load_older(&mut self, sheet: usize, edits: &[(Addr, String)]) -> Result<usize, EngineError> {
+        for (a, _) in edits {
+            self.check(sheet, *a)?;
+        }
+        for (a, raw) in edits {
+            let older_text = !raw.starts_with(['\'', '=', KEPT])
+                && !self.code_of(&(sheet, *a)).is_some_and(|c| c.1.class() == fmtcode::Class::Text)
+                && matches!(Value::parse_input(raw), Value::Text(_))
+                && !matches!(Value::parse_typed(raw), Value::Text(_));
+            if older_text {
+                self.set_raw(sheet, *a, &format!("'{raw}"));
+            } else {
+                self.set_raw(sheet, *a, raw);
+            }
+        }
+        self.recalc_all();
+        Ok(edits.len())
+    }
+
     pub fn clear_history(&mut self) {
         self.undo.clear();
         self.redo.clear();
@@ -1999,6 +2265,16 @@ impl Workbook {
                 Effect::default()
             }
             Tx::Arrays { before, after } => self.replay_arrays(before, after, forward),
+            Tx::Names { before, after } => {
+                for (key, e) in if forward { after } else { before } {
+                    if let Some(n) = self.names.get_mut(key) {
+                        n.1 = e.clone();
+                    }
+                }
+                self.graph.built = false;
+                let cells = self.recalc_all();
+                Effect { cells, names: true, ..Effect::default() }
+            }
             Tx::Tables { before, after } => {
                 self.tables = if forward { after.clone() } else { before.clone() };
                 self.graph.built = false;
@@ -2040,26 +2316,37 @@ impl Workbook {
                     return Effect { shift: Some(*shift), merges: Some(shift.sheet), objects: Some(shift.sheet), ..Effect::default() };
                 }
                 let back = Shift { delta: -shift.delta, ..*shift };
+                let kept: Vec<&(String, Expr, String)> = lost.names.iter().filter(|(k, _, after)| self.names.get(k).is_some_and(|(_, e)| formula::to_text(e) == *after)).collect();
                 self.do_shift(back);
+                let names = !kept.is_empty();
+                for (k, before, _) in kept {
+                    if let Some(n) = self.names.get_mut(k) {
+                        n.1 = before.clone();
+                    }
+                }
                 self.sheets[shift.sheet].merges = lost.merges.clone();
                 self.sheets[shift.sheet].rules = lost.rules.clone();
                 self.sheets[shift.sheet].filter = lost.filter.clone();
                 self.sheets[shift.sheet].valid = lost.valid.clone();
                 self.sheets[shift.sheet].objects = lost.objects.clone();
+                for (i, valid, rules) in &lost.other_rules {
+                    self.sheets[*i].valid = valid.clone();
+                    self.sheets[*i].rules = rules.clone();
+                }
                 self.tables = lost.tables.clone();
                 self.graph.built = false;
                 self.apply_links(&lost.links, false);
                 self.apply_chips(&lost.chips, false);
                 let restored = self.apply_formats(&lost.codes, false).join(self.apply_styles(&lost.styles, false));
                 for (s, a, raw) in rewritten {
-                    self.set_raw(*s, *a, raw);
+                    self.set_raw(*s, *a, &format!("{KEPT}{raw}"));
                 }
                 for (a, raw) in dropped {
                     self.set_raw(shift.sheet, *a, raw);
                 }
                 self.recalc_all();
-                let cells = dropped.iter().map(|(a, _)| (shift.sheet, *a, self.sheets[shift.sheet].cells.get(*a).cloned().unwrap_or(Value::Empty))).collect();
-                Effect { cells, shift: Some(back), merges: Some(shift.sheet), rules: Some(shift.sheet), filter: Some(shift.sheet), valid: Some(shift.sheet), objects: Some(shift.sheet), tables: true, formats: restored.formats, styles: restored.styles, ..Effect::default() }
+                let cells = dropped.iter().map(|(a, _)| (shift.sheet, *a)).chain(rewritten.iter().map(|(s, a, _)| (*s, *a))).map(|(s, a)| (s, a, self.sheets[s].cells.get(a).cloned().unwrap_or(Value::Empty))).collect();
+                Effect { names, cells,shift: Some(back), merges: Some(shift.sheet), rules: Some(shift.sheet), filter: Some(shift.sheet), valid: Some(shift.sheet), objects: Some(shift.sheet), tables: true, formats: restored.formats, styles: restored.styles, ..Effect::default() }
             }
         }
     }

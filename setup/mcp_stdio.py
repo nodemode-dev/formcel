@@ -4,7 +4,6 @@ import json
 import os
 import subprocess
 import sys
-import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -85,8 +84,12 @@ def start_engine():
     if not os.path.isfile(script):
         return False
     started = True
-    log = open(os.path.join(tempfile.gettempdir(), "formcel-engine.log"), "ab")
-    print(f"[formcel mcp] starting the engine; log: {log.name}", file=sys.stderr, flush=True)
+    try:
+        os.makedirs(os.path.join(data_dir(), "Logs"), exist_ok=True)
+        log = open(os.path.join(data_dir(), "Logs", "formcel-mcp-start.log"), "ab")
+    except OSError:
+        log = subprocess.DEVNULL
+    print(f"[formcel mcp] starting the engine; log: {getattr(log, 'name', 'none')}", file=sys.stderr, flush=True)
     try:
         subprocess.Popen([script], cwd=backend, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
                          start_new_session=(os.name != "nt"), creationflags=(0x208 if os.name == "nt" else 0))

@@ -1,4 +1,5 @@
 import { barFloor, menuCap, moreHint, showMore } from './menu-fit';
+import { rootZoom } from './ui-scale';
 
 export type MenuItem =
   | { label: string; keys?: string; run: () => void | Promise<void>; danger?: boolean; disabled?: boolean; confirm?: string }
@@ -44,8 +45,9 @@ export class Menu {
     this.el.style.maxHeight = `${menuCap(floor)}px`;
     this.list.scrollTop = 0;
     const r = this.el.getBoundingClientRect();
-    this.el.style.left = `${Math.max(4, Math.min(x, window.innerWidth - r.width - 4))}px`;
-    this.el.style.top = `${Math.max(floor, Math.min(y, window.innerHeight - r.height - 4))}px`;
+    const z = rootZoom();
+    this.el.style.left = `${Math.max(4, Math.min(x / z, (window.innerWidth - r.width) / z - 4))}px`;
+    this.el.style.top = `${Math.max(floor, Math.min(y / z, (window.innerHeight - r.height) / z - 4))}px`;
     showMore(this.el, this.list, true);
     this.el.style.visibility = '';
     this.el.querySelector<HTMLElement>('.fc-menu-item:not([disabled])')?.focus();

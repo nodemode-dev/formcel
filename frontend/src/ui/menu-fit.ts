@@ -1,14 +1,18 @@
 import { icons } from './icons';
+import { rootZoom } from './ui-scale';
 
 export const MENU_PAD = 4;
 
 const MENU_SHARE = 0.75;
 
-export const menuCap = (top: number): number => Math.max(0, Math.min(Math.floor(window.innerHeight * MENU_SHARE), Math.floor(window.innerHeight - top - MENU_PAD)));
+export const menuCap = (top: number): number => {
+  const tall = window.innerHeight / rootZoom();
+  return Math.max(0, Math.min(Math.floor(tall * MENU_SHARE), Math.floor(tall - top - MENU_PAD)));
+};
 
 export const barFloor = (): number => {
   const r = document.querySelector('.fc-menubar')?.getBoundingClientRect();
-  return r && r.height > 0 ? r.bottom + MENU_PAD : MENU_PAD;
+  return r && r.height > 0 ? r.bottom / rootZoom() + MENU_PAD : MENU_PAD;
 };
 
 export function moreHint(cls: string): HTMLElement {

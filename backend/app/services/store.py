@@ -134,6 +134,11 @@ class Store:
                "names": [list(n) for n in b.engine.names()], "nameNotes": [list(n) for n in b.engine.name_notes()], "tables": b.engine.tables(), "pivots": b.engine.pivots(), "model": b.engine.model_lines(), "whatif": b.whatif,
                "theme": b.engine.theme(), "cellStyles": b.engine.cell_styles(), "collab": b.collab, "protection": b.protection(), "records": linked.to_doc(b.engine.records()),
                "sheets": [{"name": n, "view": b.views[i] if i < len(b.views) else {}, "cells": b.engine.cells(i), "formats": b.engine.formats(i), "styles": b.engine.styles(i), "merges": [list(m) for m in b.engine.merges(i)], "rules": b.engine.rules(i), "filter": b.engine.filter(i), "validations": b.engine.validations(i), "links": b.engine.links(i), "chips": b.engine.chips(i), "objects": b.fit_objects()[i]} for i, n in enumerate(b.sheet_names())]}
+        for i, sheet in enumerate(doc["sheets"]):
+            kept = b.engine.kept(i)
+            if kept:
+                sheet["kept"] = [list(c) for c in kept]
+        doc["numberForms"] = 1
         doc["watches"] = b.watches
         doc["props"] = b.props
         doc.update(calcstate.save(b.engine, len(b.sheet_names())))
@@ -220,8 +225,10 @@ class Store:
                 eng.load_filter(s.get("filter", ""), i)
                 eng.load_validations(s.get("validations", []), i)
                 eng.load_links([tuple(c) for c in s.get("links", [])], i)
-                eng.load([tuple(c) for c in s["cells"]], i)
+                eng.load([tuple(c) for c in s["cells"]], i, older="numberForms" not in doc)
                 eng.load_chips([tuple(c) for c in s.get("chips", [])], i)
+                if s.get("kept"):
+                    eng.load_kept([tuple(c) for c in s["kept"]], i)
             for name, refers in doc.get("names", []):
                 try:
                     eng.define_name(name, refers)
@@ -387,6 +394,8 @@ class Store:
             eng.load_formats(s["formats"], i)
             eng.load_styles(s["styles"], i)
             eng.load(s["cells"], i)
+            if s.get("kept"):
+                eng.load_kept(s["kept"], i)
             eng.load_merges(s["merges"], i)
             eng.load_links(s["links"], i)
             if s.get("chips"):
@@ -554,14 +563,27 @@ class Store:
         b = self._load(wid)
         with b.lock:
             n = len(b.sheet_names())
-            return {**b.meta(), "watches": b.watches, "names": [list(x) for x in b.engine.names()], "nameNotes": [list(x) for x in b.engine.name_notes()], "theme": b.engine.theme(), "cellStyles": b.engine.cell_styles(), "cells": [b.engine.cells(i) for i in range(n)], "formats": [b.engine.formats(i) for i in range(n)], "styles": [b.engine.styles(i) for i in range(n)], "merges": [[list(m) for m in b.engine.merges(i)] for i in range(n)], "rules": [b.engine.rules(i) for i in range(n)], "filters": [b.engine.filter(i) for i in range(n)], "validations": [b.engine.validations(i) for i in range(n)], "tables": b.engine.tables(), "pivots": b.engine.pivots(), "model": b.engine.model_lines(), "whatif": b.whatif, "links": [b.engine.links(i) for i in range(n)], "chips": [b.engine.chips(i) for i in range(n)], "records": [list(x) for x in b.engine.record_payloads()], "collab": {"notes": b.collab["notes"], "threads": b.collab["threads"]}, "protection": b.protection(), "automation": b.auto, **calcstate.save(b.engine, n)}
+            return {**b.meta(), "watches": b.watches, "names": [list(x) for x in b.engine.names()], "nameNotes": [list(x) for x in b.engine.name_notes()], "theme": b.engine.theme(), "cellStyles": b.engine.cell_styles(), "cells": [b.engine.cells(i) for i in range(n)], "kept": [b.engine.kept(i) for i in range(n)], "formats": [b.engine.formats(i) for i in range(n)], "styles": [b.engine.styles(i) for i in range(n)], "merges": [[list(m) for m in b.engine.merges(i)] for i in range(n)], "rules": [b.engine.rules(i) for i in range(n)], "filters": [b.engine.filter(i) for i in range(n)], "validations": [b.engine.validations(i) for i in range(n)], "tables": b.engine.tables(), "pivots": b.engine.pivots(), "model": b.engine.model_lines(), "whatif": b.whatif, "links": [b.engine.links(i) for i in range(n)], "chips": [b.engine.chips(i) for i in range(n)], "records": [list(x) for x in b.engine.record_payloads()], "collab": {"notes": b.collab["notes"], "threads": b.collab["threads"]}, "protection": b.protection(), "automation": b.auto, **calcstate.save(b.engine, n)}
 
-    def calc_command(self, wid: str, cmd: str) -> dict:
+    def calc_command(self, wid: str, cmd: str, client: str | None = None) -> dict:
         b = self._load(wid)
         with b.lock:
+            parts = cmd.split("\t")
+            sheet = int(parts[1]) if parts[0] in ("array", "loadarrays") and len(parts) > 1 and parts[1].isdigit() else None
+
+            def arrays() -> list:
+                if sheet is None or sheet >= len(b.sheet_names()):
+                    return []
+                areas = b.engine.calc(f"arrays\t{sheet}").splitlines()
+                cells = {(r, c): v for r, c, v in b.engine.cells(sheet)} if areas else {}
+                return [(a, cells.get(tuple(int(x) for x in a.split("\t")[:2]))) for a in areas]
+
+            before = arrays()
             reply = calcstate.run(b.engine, cmd)
             b.modified = now()
             self._write(b)
+            if arrays() != before:
+                self.hub.publish(wid, {"type": "reload"}, client)
             return {"id": b.id, "modified": b.modified, "reply": reply}
 
     def get_objects(self, wid: str) -> list[list[dict]]:
@@ -959,19 +981,30 @@ class Store:
                 self._write(b)
         self.hub.publish(wid, {"type": "access"}, None)
 
-    def add_sheet(self, wid: str, name: str) -> dict:
+    @staticmethod
+    def _done(b: Book, once: str | None) -> None:
+        if once:
+            b.collab["ops"] = [*b.collab["ops"], once[:64]][-500:]
+
+    def add_sheet(self, wid: str, name: str, once: str | None = None) -> dict:
         b = self._load(wid)
         with b.lock:
+            if once and once[:64] in b.collab["ops"]:
+                return {"index": b.sheet_names().index(name[:31]) if name[:31] in b.sheet_names() else 0, "sheets": b.sheet_names()}
             idx = b.engine.add_sheet(name[:31])
+            self._done(b, once)
             b.modified = now()
             self._write(b)
             gastriggers.on_change(wid, "INSERT_GRID")
             return {"index": idx, "sheets": b.sheet_names()}
 
-    def shift(self, wid: str, sheet: int, rows: bool, at: int, n: int, insert: bool, user: str = "") -> dict:
+    def shift(self, wid: str, sheet: int, rows: bool, at: int, n: int, insert: bool, user: str = "", once: str | None = None) -> dict:
         b = self._load(wid)
         with b.lock:
+            if once and once[:64] in b.collab["ops"]:
+                return {"id": b.id, "modified": b.modified}
             b.engine.shift(sheet, rows, at, n, insert)
+            self._done(b, once)
             cb.shift_keys(b.collab, sheet, rows, at, n if insert else -n)
             cb.log_shift(b.collab, user, sheet, b.sheet_names()[sheet], rows, at, n, insert)
             b.modified = now()
@@ -979,31 +1012,50 @@ class Store:
             gastriggers.on_change(wid, ("INSERT_" if insert else "REMOVE_") + ("ROW" if rows else "COLUMN"))
             return {"id": b.id, "modified": b.modified}
 
-    def sheet_op(self, wid: str, op: str, sheet: int, to: int | None = None, name: str | None = None, view: dict | None = None) -> dict:
+    def sheet_op(self, wid: str, op: str, sheet: int, to: int | None = None, name: str | None = None, view: dict | None = None, once: str | None = None) -> dict:
         b = self._load(wid)
         with b.lock:
             b.fit_views()
             b.fit_objects()
+            if once and once[:64] in b.collab["ops"]:
+                return {"sheets": b.sheet_names(), "views": b.views}
             if op == "delete":
                 b.engine.delete_sheet(sheet)
                 del b.views[sheet]
                 del b.objects[sheet]
-                cb.remap_sheets(b.collab, lambda s: None if s == sheet else s - 1 if s > sheet else s)
+                self._remap_sheets(b, lambda s: None if s == sheet else s - 1 if s > sheet else s)
             elif op == "move" and to is not None:
                 b.engine.move_sheet(sheet, to)
                 b.views.insert(to, b.views.pop(sheet))
                 b.objects.insert(to, b.objects.pop(sheet))
                 order = list(range(len(b.views)))
                 order.insert(to, order.pop(sheet))
-                cb.remap_sheets(b.collab, lambda s: order.index(s) if s in order else s)
+                self._remap_sheets(b, lambda s: order.index(s) if s in order else s)
             elif op == "update":
                 if name:
                     b.engine.rename_sheet(sheet, name.strip()[:31])
                 if view is not None:
                     b.views[sheet] = {**b.views[sheet], **view}
+            self._done(b, once)
             b.modified = now()
             self._write(b)
             return {"sheets": b.sheet_names(), "views": b.views}
+
+    @staticmethod
+    def _remap_sheets(b, place) -> None:
+        cb.remap_sheets(b.collab, place)
+        b.watches = [[n, w[1], w[2]] for w in b.watches if (n := place(w[0])) is not None]
+        lines = []
+        for line in b.whatif:
+            parts = line.split("\t")
+            at = {"dt": 1, "sc": 3, "sv": 1}.get(parts[0])
+            if at is not None and at < len(parts) and parts[at].isdigit():
+                n = place(int(parts[at]))
+                if n is None:
+                    continue
+                parts[at] = str(n)
+            lines.append("\t".join(parts))
+        b.whatif = lines
 
     @staticmethod
     def _free_name(taken: list[str], want: str) -> str:
@@ -1031,7 +1083,7 @@ class Store:
                 raise IndexError(sheet)
             eng = src.engine
             part = {"cells": eng.cells(sheet), "formats": eng.formats(sheet), "styles": eng.styles(sheet), "merges": eng.merges(sheet), "rules": eng.rules(sheet), "filter": eng.filter(sheet),
-                    "validations": eng.validations(sheet), "links": eng.links(sheet), "chips": eng.chips(sheet), "records": eng.records(sheet), "view": json.loads(json.dumps(src.views[sheet])), "objects": json.loads(json.dumps(src.objects[sheet]))}
+                    "validations": eng.validations(sheet), "links": eng.links(sheet), "chips": eng.chips(sheet), "records": eng.records(sheet), "kept": eng.kept(sheet),"view": json.loads(json.dumps(src.views[sheet])), "objects": json.loads(json.dumps(src.objects[sheet]))}
             notes = [(int(k.split(":")[1]), int(k.split(":")[2]), v["text"], v.get("author", "")) for k, v in src.collab["notes"].items() if int(k.split(":")[0]) == sheet]
             original = names[sheet]
         with target.lock:
@@ -1051,6 +1103,7 @@ class Store:
             e.load([tuple(c) for c in part["cells"]], idx)
             e.load_records(part["records"])
             e.load_chips([tuple(c) for c in part["chips"]], idx)
+            e.load_kept(part["kept"], idx)
             target.views.append({**part["view"], "hidden": None})
             target.objects.append(part["objects"])
             for r, c, text, author in notes:

@@ -61,7 +61,7 @@ def build_engine(doc: dict):
             eng.add_sheet(s["name"])
         else:
             eng.rename_sheet(0, s["name"])
-        eng.load([tuple(c) for c in s["cells"]], i)
+        eng.load([tuple(c) for c in s["cells"]], i, older="numberForms" not in doc)
     for name, refers in doc.get("names", []):
         try:
             eng.define_name(name, refers)

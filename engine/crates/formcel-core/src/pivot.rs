@@ -428,7 +428,7 @@ fn cl(raw: impl Into<String>, st: u8) -> Cl {
 }
 
 fn label(s: &str) -> String {
-    if s.is_empty() || (matches!(Value::parse_input(s), Value::Text(_)) && !s.starts_with(['\'', '='])) {
+    if s.is_empty() || (matches!(Value::parse_typed(s), Value::Text(_)) && !s.starts_with(['\'', '='])) {
         s.to_string()
     } else {
         format!("'{s}")

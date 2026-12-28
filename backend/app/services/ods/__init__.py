@@ -207,7 +207,7 @@ def read(data: bytes) -> dict:
                         cf_styles[key] = toks
     budget = MAX_CELLS
     for tb in root.iter(f"{T}table"):
-        cells, formats, styles, merges, links = [], [], [], [], []
+        cells, formats, styles, merges, links, kept = [], [], [], [], [], []
         sizes, hidden_cols = [], []
         c = 0
         for col in _cols(tb):
@@ -258,6 +258,8 @@ def read(data: bytes) -> dict:
                                 code = st[1] or code
                             if raw is not None:
                                 cells.append((rr, ccol, raw))
+                                if code == "@" and (cell.get(f"{T}formula") or cell.get(f"{O}value-type") not in (None, "string")):
+                                    kept.append((rr, ccol))
                             if code and code != "General":
                                 formats.append((rr, ccol, code))
                             if link:
@@ -270,7 +272,7 @@ def read(data: bytes) -> dict:
             if r >= 1048576:
                 break
         view = {"cols": {"sizes": sizes, "hidden": hidden_cols}, "rows": {"sizes": rsizes, "hidden": hidden_rows}}
-        sheets.append({"name": (tb.get(f"{T}name") or f"Sheet{len(sheets) + 1}")[:31], "cells": cells, "formats": formats, "styles": styles,
+        sheets.append({"name": (tb.get(f"{T}name") or f"Sheet{len(sheets) + 1}")[:31], "cells": cells, "kept": kept, "formats": formats, "styles": styles,
                        "merges": merges, "links": links, "rules": cf.rules_in(tb, cf_styles, notes), "view": view})
     names = []
     for nr in root.iter(f"{T}named-range"):

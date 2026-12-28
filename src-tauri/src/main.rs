@@ -10,10 +10,14 @@ use std::time::Duration;
 use tauri::{Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 use engine_start::{Failure, Heard, Tail};
+use engine_watch::Seen;
 
+mod ask;
+mod close_guard;
 #[cfg(target_os = "linux")]
 mod desktop_entry;
 mod engine_start;
+mod engine_watch;
 mod open_files;
 mod packaged;
 mod reveal;
@@ -111,17 +115,26 @@ fn spawn_engine() -> Result<Started, Failure> {
         let tx = tx.clone();
         let tail = Arc::clone(&tail);
         std::thread::spawn(move || {
-            for line in BufReader::new(pipe).lines().map_while(Result::ok) {
+            let mut reader = BufReader::new(pipe);
+            let mut raw = Vec::new();
+            loop {
+                raw.clear();
+                match reader.read_until(b'\n', &mut raw) {
+                    Ok(0) | Err(_) => break,
+                    Ok(_) => {}
+                }
+                let text = String::from_utf8_lossy(&raw);
+                let line = text.trim_end_matches(['\r', '\n']);
                 if keyed {
-                    if let Some(key) = key_in(&line) {
+                    if let Some(key) = key_in(line) {
                         let _ = tx.send(Heard::Key(key));
                         continue;
                     }
                 }
                 if let Ok(mut kept) = tail.lock() {
-                    kept.push(&line);
+                    kept.push(line);
                 }
-                if let Some(port) = port_in(&line) {
+                if let Some(port) = port_in(line) {
                     let _ = tx.send(Heard::Port(port));
                 }
             }
@@ -130,14 +143,51 @@ fn spawn_engine() -> Result<Started, Failure> {
     Ok((child, rx, tail))
 }
 
+#[cfg(unix)]
+fn stop_gently(child: &mut Child) -> bool {
+    if !matches!(child.try_wait(), Ok(None)) {
+        return false;
+    }
+    let asked = std::process::Command::new("kill")
+        .args(["-TERM", &child.id().to_string()])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success());
+    if !asked {
+        return false;
+    }
+    for _ in 0..60 {
+        std::thread::sleep(Duration::from_millis(50));
+        if matches!(child.try_wait(), Ok(Some(_))) {
+            return true;
+        }
+    }
+    false
+}
+
 fn kill_engine(app: &tauri::AppHandle) {
     if let Some(engine) = app.try_state::<Engine>() {
         if let Some(mut child) = engine.0.lock().ok().and_then(|mut g| g.take()) {
+            #[cfg(unix)]
+            if stop_gently(&mut child) {
+                return;
+            }
             #[cfg(windows)]
             win_job::end();
             let _ = child.kill();
             let _ = child.wait();
         }
+    }
+}
+
+fn engine_seen(app: &tauri::AppHandle) -> Seen {
+    let Some(engine) = app.try_state::<Engine>() else { return Seen::Stopped };
+    let Ok(mut slot) = engine.0.lock() else { return Seen::Stopped };
+    match slot.as_mut().map(|child| child.try_wait()) {
+        Some(Ok(None)) => Seen::Running,
+        Some(Ok(Some(status))) => Seen::Ended(status.code()),
+        _ => Seen::Stopped,
     }
 }
 
@@ -243,7 +293,9 @@ fn open_main(app: &tauri::AppHandle, port: u16, key: Option<String>) -> bool {
     let builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
     let builder = builder.on_page_load(|window, payload| {
         ui_scale::apply(window.as_ref());
-        if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
+        let finished = matches!(payload.event(), tauri::webview::PageLoadEvent::Finished);
+        close_guard::page_load(window.app_handle(), finished);
+        if finished {
             traffic_lights::place(&window.as_ref().window());
         }
     });
@@ -265,7 +317,9 @@ fn main() {
     #[cfg(target_os = "linux")]
     let builder = builder.manage(desktop_entry::DesktopEntry::default());
     let app = builder
+        .plugin(tauri_plugin_single_instance::init(|app, args, cwd| open_files::second_start(app, args, &cwd)))
         .on_window_event(|window, event| {
+            close_guard::on_event(window, event);
             if window.label() == engine_start::FAILURE_LABEL && matches!(event, WindowEvent::Destroyed) {
                 kill_engine(window.app_handle());
                 window.app_handle().exit(1);
@@ -277,7 +331,13 @@ fn main() {
                 traffic_lights::place(window);
             }
         })
-        .invoke_handler(tauri::generate_handler![traffic_lights::set_window_title, reveal::app_ready, text_edit::text_edit, system_fonts::system_fonts, failure_close, desktop_entry_status, desktop_entry_set, ui_scale::ui_scale_get, ui_scale::ui_scale_set, titlebar::titlebar_get, titlebar::titlebar_set, window_store::window_store_set, open_files::opened_take, open_files::opened_read])
+        .invoke_handler(tauri::generate_handler![traffic_lights::set_window_title, reveal::app_ready, text_edit::text_edit, system_fonts::system_fonts, failure_close, desktop_entry_status, desktop_entry_set, ui_scale::ui_scale_get, ui_scale::ui_scale_set, titlebar::titlebar_get, titlebar::titlebar_set, window_store::window_store_set, open_files::opened_take, open_files::opened_read, close_guard::close_seen, close_guard::close_now])
+        .on_menu_event(|app, event| {
+            if event.id().as_ref() == close_guard::QUIT {
+                close_guard::quit(app);
+            }
+        })
+        .manage(close_guard::CloseGuard::default())
         .manage(Engine(Mutex::new(None)))
         .manage(open_files::from_args())
         .setup(|app| {
@@ -297,6 +357,7 @@ fn main() {
                 let failure = match engine_start::heard(&rx) {
                     Ok((port, key)) => {
                         if open_main(&handle, port, Some(key)) {
+                            engine_watch::start(handle, engine_seen);
                             return;
                         }
                         Failure::Window

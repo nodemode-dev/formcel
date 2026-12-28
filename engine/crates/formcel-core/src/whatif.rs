@@ -702,7 +702,7 @@ impl Workbook {
         if self.formulas.contains_key(&change) {
             return Err(format!("Cell {} contains a formula. Goal Seek changes a cell that holds a value.", to_a1(change.1)));
         }
-        let original = self.input(change.0, change.1);
+        let original = self.keyed(change.0, change.1);
         let x0 = match self.val(change) {
             Value::Number(n) => n,
             Value::Empty => 0.0,
@@ -818,12 +818,12 @@ impl Workbook {
         }
         let at = |r: u32, c: u32| (s, Addr { row: r, col: c });
         let mut out = Vec::new();
-        let raw_at = |wb: &Workbook, r: u32, c: u32| wb.input(s, Addr { row: r, col: c });
+        let raw_at = |wb: &Workbook, r: u32, c: u32| wb.keyed(s, Addr { row: r, col: c });
         match (t.row_in, t.col_in) {
             (Some(ri), Some(ci)) => {
                 let f = at(ar.r0, ar.c0);
                 let (kr, kc) = ((s, ri), (s, ci));
-                let (orig_r, orig_c) = (self.input(s, ri), self.input(s, ci));
+                let (orig_r, orig_c) = (self.keyed(s, ri), self.keyed(s, ci));
                 for r in ar.r0 + 1..=ar.r1 {
                     for c in ar.c0 + 1..=ar.c1 {
                         let (vr, vc) = (raw_at(self, ar.r0, c), raw_at(self, r, ar.c0));
@@ -835,7 +835,7 @@ impl Workbook {
             }
             (None, Some(ci)) => {
                 let k = (s, ci);
-                let orig = self.input(s, ci);
+                let orig = self.keyed(s, ci);
                 for r in ar.r0 + 1..=ar.r1 {
                     let v = raw_at(self, r, ar.c0);
                     self.temp(&[(k, v)]);
@@ -847,7 +847,7 @@ impl Workbook {
             }
             (Some(ri), None) => {
                 let k = (s, ri);
-                let orig = self.input(s, ri);
+                let orig = self.keyed(s, ri);
                 for c in ar.c0 + 1..=ar.c1 {
                     let v = raw_at(self, ar.r0, c);
                     self.temp(&[(k, v)]);
@@ -960,7 +960,7 @@ impl Workbook {
         let mut scen_out: Vec<Vec<String>> = Vec::new();
         for s in &scenarios {
             let mut sets: Vec<(Key, String)> = s.cells.iter().map(|(ad, raw)| ((src, *ad), raw.clone())).collect();
-            let orig: Vec<(Key, String)> = s.cells.iter().map(|(ad, _)| ((src, *ad), self.input(src, *ad))).collect();
+            let orig: Vec<(Key, String)> = s.cells.iter().map(|(ad, _)| ((src, *ad), self.keyed(src, *ad))).collect();
             self.temp(&sets);
             scen_out.push(results.iter().map(|c| value_raw(&self.val((src, *c)))).collect());
             sets.clear();

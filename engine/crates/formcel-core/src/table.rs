@@ -349,7 +349,7 @@ impl Workbook {
         for (i, n) in names.iter().enumerate() {
             let at = Addr { row: a.r0, col: a.c0 + i as u32 };
             let cur = self.input(sheet, at);
-            let want = if matches!(Value::parse_input(n), Value::Text(_)) && !n.starts_with(['\'', '=']) { n.clone() } else { format!("'{n}") };
+            let want = if matches!(Value::parse_typed(n), Value::Text(_)) && !n.starts_with(['\'', '=']) { n.clone() } else { format!("'{n}") };
             if cur != want && cur.trim_start_matches('\'') != n.as_str() || (cur.is_empty() && !n.is_empty()) {
                 edits.push((at, want));
             }
@@ -515,7 +515,7 @@ impl Workbook {
                 }
             } else {
                 let row = t.area.r1;
-                t.kept = (0..w).map(|j| self.input(sheet, Addr { row, col: t.area.c0 + j as u32 })).collect();
+                t.kept = (0..w).map(|j| self.keyed(sheet, Addr { row, col: t.area.c0 + j as u32 })).collect();
                 let edits: Vec<(Addr, String)> = (0..w).map(|j| (Addr { row, col: t.area.c0 + j as u32 }, String::new())).collect();
                 out.cells.extend(self.quiet_apply(sheet, &edits)?);
                 t.area.r1 -= 1;
@@ -713,7 +713,7 @@ impl Workbook {
                     }
                 } else {
                     g.area.c1 += 1;
-                    let raw_name = if t.header && a.row == t.area.r0 { raw.trim_start_matches('\'').to_string() } else { String::new() };
+                    let raw_name = if t.header && a.row == t.area.r0 { raw.trim_start_matches([crate::KEPT, '\'']).to_string() } else { String::new() };
                     let mut names = g.cols.clone();
                     names.push(raw_name);
                     let names = unique_names(&names);
@@ -774,9 +774,9 @@ impl Workbook {
     }
 
     fn set_cell_logged(&mut self, sheet: usize, at: Addr, raw: &str) {
-        let before = self.input(sheet, at);
+        let before = self.step_text(sheet, at);
         self.set_raw(sheet, at, raw);
-        let after = self.input(sheet, at);
+        let after = self.step_text(sheet, at);
         if before != after {
             self.record(Tx::Cells(vec![crate::Change { sheet, addr: at, before, after }]));
         }
@@ -834,6 +834,10 @@ impl Workbook {
                 });
                 *raw = format!("={}", formula::to_text(&e));
             }
+        }
+        for c in &mut moved {
+            c.before.insert(0, crate::KEPT);
+            c.after.insert(0, crate::KEPT);
         }
         let keys = moved.iter().map(|c| (c.sheet, c.addr)).collect();
         if !moved.is_empty() {

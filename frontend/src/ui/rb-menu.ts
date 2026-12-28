@@ -1,6 +1,7 @@
 import { el, escapeHtml } from './rb-dom';
 import { rbIcon } from './rb-icons';
 import { barFloor, menuCap, moreHint, showMore } from './menu-fit';
+import { rootZoom } from './ui-scale';
 
 export interface Palette {
   theme: string[];
@@ -129,8 +130,10 @@ export class RbMenus {
     document.getElementById('overlay-root')?.appendChild(panel);
     const w = panel.offsetWidth;
     const h = panel.offsetHeight;
-    const left = Math.max(4, Math.min(x, window.innerWidth - w - 4));
-    const top = Math.max(floor, y + h <= window.innerHeight - 4 ? y : Math.min(altY - h, window.innerHeight - h - 4));
+    const z = rootZoom();
+    const wide = window.innerWidth / z, tall = window.innerHeight / z;
+    const left = Math.max(4, Math.min(x / z, wide - w - 4));
+    const top = Math.max(floor, y / z + h <= tall - 4 ? y / z : Math.min(altY / z - h, tall - h - 4));
     panel.style.left = `${Math.round(left)}px`;
     panel.style.top = `${Math.round(top)}px`;
     showMore(panel, list, true);

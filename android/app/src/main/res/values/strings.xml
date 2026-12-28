@@ -4,4 +4,6 @@
     <string name="engine_failed">FormCel could not start its engine: %1$s</string>
     <string name="webview_old">FormCel needs a newer Android System WebView. Update it from the Play Store, then open FormCel again.</string>
     <string name="open_failed">FormCel could not read that file.</string>
+    <string name="save_failed">FormCel could not save the file.</string>
+    <string name="saved">Saved %1$s</string>
 </resources>

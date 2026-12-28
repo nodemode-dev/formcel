@@ -10,6 +10,29 @@ SAMPLE_ROWS = 12
 GUESS_ROWS = 2000
 LEADING_ZERO = re.compile(r"^0\d+$")
 LONG_DIGITS = re.compile(r"^\d{16,}$")
+COMMA_NUMBER = re.compile(r"^([+-]?)([1-9]\d{0,2}(?:\.\d{3})+|\d+)(,\d+)?(\s?%)?$")
+POINT_NUMBER = re.compile(r"^[+-]?(\d{1,3}(,\d{3})+\.\d+|\d+\.(\d{1,2}|\d{4,}))\s?%?$")
+
+
+def decimal_comma(rows: list[list[str]], delimiter: str) -> bool:
+    if delimiter != ";":
+        return False
+    found = False
+    for rec in rows[:GUESS_ROWS]:
+        for v in rec:
+            v = v.strip()
+            if POINT_NUMBER.match(v):
+                return False
+            m = COMMA_NUMBER.match(v)
+            found = found or bool(m and m[3])
+    return found
+
+
+def point_number(v: str) -> str:
+    m = COMMA_NUMBER.match(v.strip())
+    if not m or not (m[3] or "." in m[2]):
+        return v
+    return m[1] + m[2].replace(".", "") + (m[3] or "").replace(",", ".") + (m[4] or "").strip()
 
 
 def decode(data: bytes) -> tuple[str, str]:
@@ -58,7 +81,7 @@ def guess(values: list[str]) -> tuple[str, str]:
     for v in vals:
         try:
             float(v.replace(",", ""))
-            nums += 1
+            nums += not ("," in v and reads_as_text(v))
         except ValueError:
             pass
     keep = any(LEADING_ZERO.match(v) or LONG_DIGITS.match(v) for v in vals)
@@ -82,8 +105,9 @@ def preview(data: bytes, name: str, delimiter: str | None) -> dict:
     width = max((len(r) for r in rows), default=0)
     body = rows[1:GUESS_ROWS + 1] if len(rows) > 1 else rows
     cols = []
+    comma = decimal_comma(rows, d)
     for c in range(width):
-        label, suggest = guess([r[c] for r in body if c < len(r)])
+        label, suggest = guess([point_number(r[c]) if comma else r[c] for r in body if c < len(r)])
         cols.append({"label": label, "as": suggest})
     sample = [[v[:80] for v in r] for r in rows[:SAMPLE_ROWS]]
     return {"name": name, "delimiter": DELIMITERS[d], "encoding": enc, "rows": len(rows), "columns": cols, "sample": sample}
@@ -112,6 +136,7 @@ def cells(data: bytes, name: str, delimiter: str | None, text_cols: set[int], ma
     out = []
     rows = rows_of(text, d)
     cut = max_rows if 0 < max_rows < len(rows) else 0
+    comma = decimal_comma(rows, d)
     for r, rec in enumerate(rows[:cut] if cut else rows):
         for c, v in enumerate(rec):
             if v == "":
@@ -119,5 +144,5 @@ def cells(data: bytes, name: str, delimiter: str | None, text_cols: set[int], ma
             if c in text_cols or v.startswith("=") or (v.startswith("'") and len(v) > 1):
                 out.append((r, c, v if reads_as_text(v) else "'" + v))
             else:
-                out.append((r, c, v))
+                out.append((r, c, point_number(v) if comma else v))
     return out, {"delimiter": DELIMITERS[d], "encoding": enc, "cut": cut, "rows": len(rows)}

@@ -14,9 +14,65 @@ function step(nums: number[]): number {
   return nums.length < 2 ? 1 : (nums[nums.length - 1] - nums[0]) / (nums.length - 1);
 }
 
+const TIME = /^(\d{1,4}):([0-5]\d)(?::([0-5]\d))?( ?[AP]M)?$/i;
+const UNIT = /^(-?)(\$?)(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(%?)$/;
+
 function fmt(n: number): string {
-  const r = Math.round(n * 1e10) / 1e10;
-  return String(r);
+  if (Number.isInteger(n)) return String(n);
+  return String(Math.abs(n) < 1e-12 ? 0 : Number(n.toPrecision(15)));
+}
+
+function times(vals: string[], n: number): string[] | null {
+  const ms = vals.map((v) => TIME.exec(v));
+  if (!ms.every((m) => m)) return null;
+  const secs = ms.map((m) => {
+    const half = m![4]?.trim().toUpperCase();
+    const h = half ? (Number(m![1]) % 12) + (half === 'PM' ? 12 : 0) : Number(m![1]);
+    return h * 3600 + Number(m![2]) * 60 + Number(m![3] ?? 0);
+  });
+  const d = secs.length === 1 ? 3600 : Math.round(step(secs));
+  const last = ms[ms.length - 1]!;
+  const wrap = secs.every((s) => s < 86400);
+  const two = (k: number) => String(k).padStart(2, '0');
+  return Array.from({ length: n }, (_, i) => {
+    let s = secs[secs.length - 1] + d * (i + 1);
+    if (wrap) s = ((s % 86400) + 86400) % 86400;
+    s = Math.max(0, s);
+    const h = Math.floor(s / 3600);
+    const shown = last[4] ? h % 12 || 12 : h;
+    const half = last[4] ? `${last[4].startsWith(' ') ? ' ' : ''}${h < 12 ? 'AM' : 'PM'}` : '';
+    const tail = last[3] !== undefined ? `:${two(s % 60)}` : '';
+    return `${last[1].startsWith('0') ? two(shown) : shown}:${two(Math.floor(s / 60) % 60)}${tail}${half}`;
+  });
+}
+
+function units(vals: string[], n: number): string[] | null {
+  const ms = vals.map((v) => UNIT.exec(v));
+  if (vals.length < 2 || !ms.every((m) => m && (m[2] || m[5]) && m[2] === ms[0]![2] && m[5] === ms[0]![5])) return null;
+  const nums = ms.map((m) => Number(`${m![1]}${m![3].replace(/,/g, '')}${m![4] ?? ''}`));
+  const d = step(nums);
+  const places = Math.max(...ms.map((m) => (m![4] ? m![4].length - 1 : 0)));
+  const grouped = ms.some((m) => m![3].includes(','));
+  return Array.from({ length: n }, (_, i) => {
+    const v = nums[nums.length - 1] + d * (i + 1);
+    const body = Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: places, maximumFractionDigits: places, useGrouping: grouped });
+    return `${v < 0 && /[1-9]/.test(body) ? '-' : ''}${ms[0]![2]}${body}${ms[0]![5]}`;
+  });
+}
+
+function months(ds: number[], n: number): number[] | null {
+  if (ds.length < 2) return null;
+  const parts = ds.map((d) => new Date(d * 86400000));
+  const index = parts.map((t) => t.getUTCFullYear() * 12 + t.getUTCMonth());
+  const d = index[1] - index[0];
+  const day = parts[0].getUTCDate();
+  if (!d || !parts.every((t, i) => t.getUTCDate() === day && index[i] - index[0] === d * i)) return null;
+  return Array.from({ length: n }, (_, i) => {
+    const m = index[index.length - 1] + d * (i + 1);
+    const year = Math.floor(m / 12);
+    const end = new Date(Date.UTC(year, (m % 12) + 1, 0)).getUTCDate();
+    return Date.UTC(year, m % 12, Math.min(day, end)) / 86400000;
+  });
 }
 
 function days(s: string): number {
@@ -59,9 +115,13 @@ export function fillSeries(src: string[], n: number): string[] {
     const ds = vals.map(days);
     const d = vals.length === 1 ? 1 : Math.round(step(ds));
     const show = DATE.test(vals[0]) ? iso : us;
+    const monthly = months(ds, n);
+    if (monthly) return monthly.map(show);
     for (let i = 1; i <= n; i++) out.push(show(ds[ds.length - 1] + d * i));
     return out;
   }
+  const known = times(vals, n) ?? units(vals, n);
+  if (known) return known;
   for (const list of LISTS) {
     const lower = list.map((w) => w.toLowerCase());
     const idx = vals.map((v) => lower.indexOf(v.toLowerCase()));

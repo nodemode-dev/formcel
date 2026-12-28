@@ -161,17 +161,36 @@ fn sheet_prefix(wb: &Workbook, s: usize) -> String {
     t
 }
 
-fn value_reading(e: &Expr, out: &mut Vec<Area>, sheet_of: &dyn Fn(Option<&str>) -> bool) {
+fn shape_only(name: &str) -> bool {
+    matches!(name, "ROW" | "COLUMN" | "ROWS" | "COLUMNS" | "AREAS" | "ISREF" | "SHEET" | "SHEETS" | "ADDRESS" | "FORMULATEXT" | "ISFORMULA" | "CELL")
+}
+
+fn value_reading<'a>(e: &'a Expr, out: &mut Vec<Area>, sheet_of: &dyn Fn(Option<&str>) -> bool, name_of: &dyn Fn(&str) -> Option<&'a Expr>, seen: &mut Vec<String>) {
     match e {
-        Expr::Call(n, _) if matches!(n.as_str(), "ROW" | "COLUMN" | "ROWS" | "COLUMNS" | "AREAS" | "ISREF" | "SHEET" | "SHEETS" | "ADDRESS" | "FORMULATEXT" | "ISFORMULA" | "CELL") => {}
+        Expr::Call(n, _) if shape_only(n) => {}
+        Expr::Call(n, args) if n == "OFFSET" && args.first().is_some_and(|a| matches!(a, Expr::Ref(..))) => {
+            for c in &args[1..] {
+                value_reading(c, out, sheet_of, name_of, seen);
+            }
+        }
         Expr::Ref(s, k) => {
             if sheet_of(s.as_deref()) {
                 out.push(k.area());
             }
         }
+        Expr::Name(n) => {
+            let n = n.to_ascii_uppercase();
+            if !seen.contains(&n) {
+                let x = name_of(&n);
+                seen.push(n);
+                if let Some(x) = x {
+                    value_reading(x, out, sheet_of, name_of, seen);
+                }
+            }
+        }
         o => {
             for c in formula::children(o) {
-                value_reading(c, out, sheet_of);
+                value_reading(c, out, sheet_of, name_of, seen);
             }
         }
     }
@@ -431,8 +450,98 @@ impl Workbook {
         let mut areas = Vec::new();
         let names = self.sheet_names();
         let here = k.0;
-        value_reading(e, &mut areas, &|s| s.is_none_or(|n| names.get(here).is_some_and(|m| m.eq_ignore_ascii_case(n))));
-        areas.iter().any(|a| a.contains(k.1.row, k.1.col))
+        value_reading(e, &mut areas, &|s| s.is_none_or(|n| names.get(here).is_some_and(|m| m.eq_ignore_ascii_case(n))), &|n| self.lookup_name(here, n).map(|x| &x.1), &mut Vec::new());
+        areas.iter().any(|a| a.contains(k.1.row, k.1.col)) || self.text_reads(k).iter().any(|(s, a)| *s == here && a.contains(k.1.row, k.1.col))
+    }
+
+    fn by_text(&self, sheet: usize, e: &Expr, seen: &mut Vec<String>) -> bool {
+        match e {
+            Expr::Call(n, _) if shape_only(n) => false,
+            Expr::Call(n, _) if matches!(n.as_str(), "INDIRECT" | "OFFSET") => true,
+            Expr::Name(n) => {
+                let n = n.to_ascii_uppercase();
+                if seen.contains(&n) {
+                    return false;
+                }
+                let x = self.lookup_name(sheet, &n);
+                seen.push(n);
+                x.is_some_and(|x| self.by_text(sheet, &x.1, seen))
+            }
+            o => formula::children(o).into_iter().any(|c| self.by_text(sheet, c, seen)),
+        }
+    }
+
+    fn text_reads(&self, k: &Key) -> Vec<(usize, Area)> {
+        match self.formulas.get(k).and_then(|f| f.ast.as_ref()) {
+            Some(e) if self.by_text(k.0, e, &mut Vec::new()) => eval::Eval::new(self, k.0).placed(k.1).text_reads(e),
+            _ => Vec::new(),
+        }
+    }
+
+    pub(crate) fn evaluate_levels(&mut self, dirty: FastSet<Key>) -> Changed {
+        let dynamic: Vec<Key> = dirty.iter().filter(|k| self.formulas.get(k).and_then(|f| f.ast.as_ref()).is_some_and(|e| self.by_text(k.0, e, &mut Vec::new()))).copied().collect();
+        for k in &dynamic {
+            let areas = self.areas_of(k, &self.formulas[k]);
+            self.graph.insert(*k, areas);
+        }
+        let mut out = self.evaluate_pass(dirty);
+        let mut read: Vec<(Key, Vec<(usize, Area)>)> = Vec::new();
+        for k in dynamic {
+            let reads = self.text_reads(&k);
+            if !reads.is_empty() {
+                let mut areas = self.areas_of(&k, &self.formulas[&k]);
+                areas.extend(reads.iter().copied());
+                self.graph.insert(k, areas);
+                read.push((k, reads));
+            }
+        }
+        let circle = self.circle_through(&read);
+        if !circle.is_empty() {
+            out.extend(self.evaluate_pass(circle));
+        }
+        out
+    }
+
+    fn circle_through(&self, read: &[(Key, Vec<(usize, Area)>)]) -> FastSet<Key> {
+        let mut ids: Vec<Key> = read.iter().map(|r| r.0).collect();
+        let mut id_of: FastMap<Key, usize> = ids.iter().enumerate().map(|(i, k)| (*k, i)).collect();
+        let mut users: Vec<Vec<usize>> = Vec::new();
+        let mut i = 0;
+        while i < ids.len() {
+            let mut found = Vec::new();
+            self.graph.dependents(&ids[i], &mut |x| found.push(x));
+            let next: Vec<usize> = found
+                .into_iter()
+                .map(|x| {
+                    *id_of.entry(x).or_insert_with(|| {
+                        ids.push(x);
+                        ids.len() - 1
+                    })
+                })
+                .collect();
+            users.push(next);
+            i += 1;
+        }
+        let comp = tarjan(&users, &vec![true; ids.len()]);
+        let mut size: FastMap<usize, usize> = FastMap::default();
+        for c in &comp {
+            *size.entry(*c).or_default() += 1;
+        }
+        let mut queue: Vec<usize> = read
+            .iter()
+            .enumerate()
+            .filter(|(i, (k, areas))| size[&comp[*i]] > 1 || areas.iter().any(|(s, a)| *s == k.0 && a.contains(k.1.row, k.1.col)))
+            .map(|(i, _)| i)
+            .collect();
+        let mut out: FastSet<Key> = queue.iter().map(|&i| ids[i]).collect();
+        while let Some(i) = queue.pop() {
+            for &u in &users[i] {
+                if out.insert(ids[u]) {
+                    queue.push(u);
+                }
+            }
+        }
+        out
     }
 
     fn eval_one(&self, k: Key) -> (Out, Option<Fmt>) {
@@ -485,7 +594,7 @@ impl Workbook {
         batch.iter().map(|&i| self.eval_one(ids[i])).collect()
     }
 
-    pub(crate) fn evaluate_levels(&mut self, dirty: FastSet<Key>) -> Changed {
+    fn evaluate_pass(&mut self, dirty: FastSet<Key>) -> Changed {
         let ids: Vec<Key> = dirty.into_iter().collect();
         let n = ids.len();
         let id_of: FastMap<Key, usize> = ids.iter().enumerate().map(|(i, k)| (*k, i)).collect();

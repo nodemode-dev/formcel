@@ -245,9 +245,11 @@ def _says_anthropic(entry: dict) -> bool:
 def models(p: dict, timeout: float = 20) -> list[dict]:
     req = urllib.request.Request(url(p, "/models"), headers=headers(p, "/models"), method="GET")
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        with aiclient.open_keyed(req, timeout) as r:
             body = json.loads(r.read(8 * 1024 * 1024))
     except urllib.error.HTTPError as e:
+        if aiclient.moved(e):
+            raise ProviderError(f"{p['name']}: {aiclient.moved(e)}")
         raise ProviderError(f"{p['name']} answered {e.code} to the model list")
     except (urllib.error.URLError, OSError, ValueError) as e:
         raise ProviderError(f"{p['name']} could not be reached: {getattr(e, 'reason', e)}")

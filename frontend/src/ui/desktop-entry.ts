@@ -6,6 +6,7 @@ export interface DesktopEntryStatus { outcome: 'none' | 'added' | 'updated' | 'k
 
 const ADDED = 'FormCel was added to your applications menu. You can remove it now or turn this off at any time in Preferences, General.';
 const REMOVED = 'FormCel was removed from your applications menu. Preferences, General can add it again.';
+const FAILED = 'FormCel could not be removed from your applications menu. Try again.';
 
 let asked: Promise<DesktopEntryStatus | undefined> | null = null;
 
@@ -33,9 +34,11 @@ export async function desktopEntryNotice(after: HTMLElement): Promise<void> {
     if (a === 'dismiss') bar.hidden = true;
     else if (a === 'remove' && !remove.disabled) {
       remove.disabled = true;
-      void setDesktopEntry(false).then(() => {
-        setText(bar.querySelector('.fc-secbar-m')!, REMOVED);
-        remove.hidden = true;
+      void setDesktopEntry(false).then(() => desktopEntryStatus(true)).then((now) => {
+        const gone = now?.enabled === false;
+        setText(bar.querySelector('.fc-secbar-m')!, gone ? REMOVED : FAILED);
+        remove.hidden = gone;
+        remove.disabled = gone;
       });
     }
   });

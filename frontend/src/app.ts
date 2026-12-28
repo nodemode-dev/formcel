@@ -25,7 +25,7 @@ import { ribbonButton } from './ui/rb-state';
 import { Home, type TemplateMeta, type WorkbookMeta } from './ui/home';
 import { Menu, type MenuItem } from './ui/menu';
 import { Collab, identityHeaders } from './ui/collab';
-import { isNetworkFailure, keep, replay, waiting } from './ui/offline';
+import { drop, isNetworkFailure, keep, keepRequest, opId, replay, waiting } from './ui/offline';
 import { takeAction } from './ui/action';
 import { DataTools, type DocProps } from './ui/datatools';
 import type { ShellParts } from './ui/shell';
@@ -53,6 +53,9 @@ import { Vba } from './vba';
 import { DataModelWindow } from './ui/datamodel';
 import { DataTypes } from './datatypes';
 import { keyHeaders, signedUrl } from './ui/window-key';
+import { actions, makeModal, type Modal } from './ui/modal';
+import { KEPT } from './engine/protocol';
+import { isDesktop, shell } from './ui/desktop';
 
 const LOCALES: [string, string][] = [['en-US', 'English (United States)'], ['en-GB', 'English (United Kingdom)'], ['de-DE', 'Deutsch (Deutschland)'], ['fr-FR', 'Francais (France)'], ['ja-JP', 'Japanese (Japan)'], ['es-ES', 'Espanol (Espana)'], ['it-IT', 'Italiano (Italia)'], ['pt-BR', 'Portugues (Brasil)'], ['nl-NL', 'Nederlands (Nederland)'], ['sv-SE', 'Svenska (Sverige)'], ['pl-PL', 'Polski (Polska)'], ['ru-RU', 'Russian (Russia)'], ['zh-CN', 'Chinese (China)'], ['ko-KR', 'Korean (Korea)']];
 
@@ -247,10 +250,10 @@ function bumpCode(code: string, shown: string, dir: 1 | -1): string {
 
 const TAB_COLOURS =['', '#ef4444', '#f97316', '#eab308', '#22c55e', '#14b8a6', '#3b82f6', '#8b5cf6', '#ec4899', '#94a3b8'];
 
-async function api<T>(method: string, url: string, body?: unknown): Promise<T> {
+async function api<T>(method: string, url: string, body?: unknown, once?: string): Promise<T> {
   const r = await fetch(url, {
     method,
-    headers: { ...identityHeaders(), ...keyHeaders(), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+    headers: { ...identityHeaders(), ...keyHeaders(), ...(once ? { 'x-formcel-op': once } : {}), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!r.ok) {
@@ -271,11 +274,20 @@ export class App {
   private readonly fnTools: Functions;
   private readonly namedFns: NamedFunctions;
   private nameNoteMap = new Map<string, string>();
+  private watches: [number, number, number][] = [];
   private open: Opened | null = null;
   private pending = new Map<number, Map<string, [number, number, string]>>();
+  private stale = '';
   private timer = 0;
   private offlineTimer = 0;
-  private saving: Promise<void> = Promise.resolve();
+  private chain: Promise<void> = Promise.resolve();
+  private busy = 0;
+  private behind = '';
+  private reloadTimer = 0;
+  private reloadRun: Promise<void> | null = null;
+  private reloadAgain = false;
+  private leaveAsk: Modal | null = null;
+  private tries = new Map<number, number>();
   private current = '';
   private currentRef = 'A1';
   private currentRange: Range = { r0: 0, c0: 0, r1: 0, c1: 0 };
@@ -358,7 +370,7 @@ export class App {
         const o = this.open;
         if (!o) return;
         o.pages[sheet] = page;
-        await api('PATCH', `/api/workbooks/${o.id}/sheets/${sheet}`, { view: { page } }).catch(() => this.status('Page setup not saved', true));
+        await this.ordered(o.id, 'PATCH', `/api/workbooks/${o.id}/sheets/${sheet}`, { view: { page } }).catch(() => this.status('Page setup not saved', true));
         void this.refreshBreaks();
       },
       closed: () => this.grid.focus(),
@@ -426,6 +438,7 @@ export class App {
       onShift: (s) => this.sendShift(s),
       onFormats: (f) => this.sendFormats(f),
       onStyles: (s) => this.sendFormats(s, 'styles'),
+      onNames: () => this.sendNames(),
       onMerges: (sheet, areas) => this.sendMerges(sheet, areas),
       onLook: () => this.sendLook(),
       onPasteMenu: (x, y) => this.pasteMenu(x, y),
@@ -590,8 +603,9 @@ export class App {
       book: () => this.open?.book ?? null,
       sheets: () => this.open?.sheets ?? [],
       save: (w) => {
+        this.watches = w;
         const id = this.open?.id;
-        if (id) void api('PUT', `/api/workbooks/${id}/watches`, { watches: w }).catch(() => this.status('Could not save the watch list', true));
+        if (id) void this.ordered(id, 'PUT', `/api/workbooks/${id}/watches`, { watches: w }).catch(() => this.status('Could not save the watch list', true));
       },
       say: (t, bad) => {
         if (t) this.status(t, !!bad);
@@ -617,11 +631,11 @@ export class App {
       },
       sync: async (op, args) => {
         const id = this.open?.id;
-        if (id) await api('PUT', `/api/workbooks/${id}/names/tool`, { op, args: wireArgs(args) });
+        if (id) await this.ordered(id, 'PUT', `/api/workbooks/${id}/names/tool`, { op, args: wireArgs(args) });
       },
       syncName: async (name, refers) => {
         const id = this.open?.id;
-        if (id) await api('PUT', `/api/workbooks/${id}/names`, { name, refers });
+        if (id) await this.ordered(id, 'PUT', `/api/workbooks/${id}/names`, { name, refers });
       },
       say: (t, bad) => this.status(t, !!bad),
     });
@@ -638,11 +652,11 @@ export class App {
       },
       sync: async (op, args) => {
         const id = this.open?.id;
-        if (id) await api('PUT', `/api/workbooks/${id}/names/tool`, { op, args: wireArgs(args) });
+        if (id) await this.ordered(id, 'PUT', `/api/workbooks/${id}/names/tool`, { op, args: wireArgs(args) });
       },
       syncName: async (name, refers) => {
         const id = this.open?.id;
-        if (id) await api('PUT', `/api/workbooks/${id}/names`, { name, refers });
+        if (id) await this.ordered(id, 'PUT', `/api/workbooks/${id}/names`, { name, refers });
       },
       workbooks: async () => (await api<WorkbookMeta[]>('GET', '/api/workbooks')).map((w) => ({ id: w.id, title: w.title })),
       workbook: async (wid) => {
@@ -669,7 +683,7 @@ export class App {
       sheets: () => this.open?.sheets ?? [],
       say: (t, bad) => this.status(t, !!bad),
       anchor: (c) => this.button(c).getBoundingClientRect(),
-      post: (body) => api('POST', `/api/workbooks/${this.open?.id}/calc`, body),
+      post: (body) => (this.open ? this.ordered(this.open.id, 'POST', `/api/workbooks/${this.open.id}/calc`, body) : Promise.resolve()),
       evaluate: () => void this.audit.evaluate(),
       arrows: (r, c, l) => this.audit.showArrows(r, c, l),
       drain: (f, a) => this.auto.drain(f, a),
@@ -683,8 +697,10 @@ export class App {
       open: () => (this.open ? { id: this.open.id, book: this.open.book, sheets: this.open.sheets } : null),
       status: (text, error) => this.status(text, error),
       reload: () => {
-        if (this.open) void this.openWorkbook(this.open.id, false);
+        window.clearTimeout(this.reloadTimer);
+        this.reloadTimer = window.setTimeout(() => this.reload(), 150);
       },
+      patched: (ev) => void this.patched(ev),
     });
     window.addEventListener('unhandledrejection', (e) => {
       if (!(e.reason instanceof Error)) return;
@@ -756,7 +772,7 @@ export class App {
       importFile: (file) => this.importFile(file),
       save: () => {
         this.flush();
-        void this.saving.then(() => this.status('Saved'));
+        void this.saving.then(() => this.confirmSaved());
       },
       viewMode: () => this.viewState,
       setViewMode: (m) => this.setView(m),
@@ -776,8 +792,107 @@ export class App {
     setCommandState('edit.undo', { enabled: () => this.canUndo });
     setCommandState('edit.redo', { enabled: () => this.canRedo });
     window.addEventListener('hashchange', () => void this.route());
-    window.addEventListener('beforeunload', () => this.flush());
+    window.addEventListener('beforeunload', (e) => {
+      const typing = !!this.open && this.grid.editorMode() !== 'ready';
+      if (!isDesktop() && !typing && this.sendLeaving()) return;
+      const unsaved = !!this.open && (typing || this.pending.size > 0 || this.p.saveText.nodeValue === 'Saving' || this.p.save.dataset.state === 'error');
+      this.flush();
+      if (unsaved) e.preventDefault();
+    });
+    if (isDesktop()) (window as Window & { __formcelCloseAsked?: () => void }).__formcelCloseAsked = () => void this.closeAsked();
+    window.addEventListener('blur', () => this.flush());
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') this.flush();
+    });
     this.ready = this.route().catch(() => undefined).then(() => this.homeLoaded);
+  }
+
+  private sendLeaving(): boolean {
+    const o = this.open;
+    if (!o) return true;
+    if (this.busy || this.stale === o.id || this.behind === o.id || this.p.save.dataset.state === 'error' || this.calc.style === 'r1c1') return false;
+    const bodies = [...this.pending].map(([sheet, m]) => ({ sheet, cells: [...m.values()], body: JSON.stringify({ sheet, cells: [...m.values()] }) }));
+    if (bodies.reduce((n, b) => n + new Blob([b.body]).size, 0) > 60_000) return false;
+    this.pending = new Map();
+    window.clearTimeout(this.timer);
+    const why = takeAction();
+    for (const [i, b] of bodies.entries()) {
+      const url = `/api/workbooks/${o.id}/cells${i === 0 && why ? `?why=${encodeURIComponent(why)}` : ''}`;
+      const sent = fetch(url, { method: 'POST', keepalive: true, headers: { ...identityHeaders(), ...keyHeaders(), 'content-type': 'application/json' }, body: b.body });
+      this.saving = Promise.all([this.saving, sent]).then(
+        ([, r]) => this.status(r.ok ? 'Saved' : 'Not saved', !r.ok),
+        () => keep(o.id, b.sheet, b.cells).then(() => this.keptOffline(o.id)),
+      );
+    }
+    const objects = this.charts.layer.unsaved;
+    this.charts.layer.flush();
+    return !objects;
+  }
+
+  private async closeAsked(): Promise<void> {
+    void shell('close_seen');
+    const o = this.open;
+    if (!o) {
+      void shell('close_now');
+      return;
+    }
+    const draft = this.grid.takeDraft();
+    const done = (async () => {
+      if (draft !== null) await this.grid.setActive(draft);
+      this.flush();
+      for (let last: Promise<void> | null = null; last !== this.saving; ) await (last = this.saving);
+      return !this.pending.size && this.p.save.dataset.state !== 'error' && !(await waiting(o.id));
+    })();
+    const saved = await Promise.race([done.catch(() => false), new Promise<boolean>((r) => window.setTimeout(() => r(false), 8000))]);
+    if (saved) {
+      void shell('close_now');
+      return;
+    }
+    if (!this.leaveAsk) {
+      this.leaveAsk = makeModal('Close without saving?');
+      const note = document.createElement('p');
+      note.textContent = 'Some changes are not saved yet. Closing now loses them.';
+      this.leaveAsk.body.append(note, actions('Close anyway', () => void shell('close_now'), () => this.leaveAsk?.close(), [], 'Keep open'));
+    }
+    this.leaveAsk.open();
+  }
+
+  private reload(): void {
+    const o = this.open;
+    if (!o) return;
+    if (this.reloadRun) {
+      this.reloadAgain = true;
+      return;
+    }
+    this.reloadRun = this.openWorkbook(o.id, false, true).finally(() => {
+      this.reloadRun = null;
+      if (this.reloadAgain) {
+        this.reloadAgain = false;
+        this.reload();
+      }
+    });
+  }
+
+  private async patched(ev: Record<string, unknown>): Promise<void> {
+    const o = this.open;
+    if (!o) return;
+    if (ev.what === 'objects') {
+      this.charts.layer.flush();
+      await this.saving;
+      await this.charts.layer.remote();
+      return;
+    }
+    const e = engine();
+    const sheet = Number(ev.sheet ?? 0);
+    const cells = (ev.cells ?? []) as [number, number, string][];
+    await e.loadRecords(o.book, (ev.records ?? []) as RecordItem[]);
+    if (ev.what === 'formats') await e.loadFormats(o.book, sheet, cells);
+    if (ev.what === 'styles') await e.loadStyles(o.book, sheet, cells);
+    if (ev.what === 'links') await e.loadLinks(o.book, sheet, cells);
+    if (ev.what === 'chips') await e.loadChips(o.book, sheet, cells);
+    if (this.open?.book !== o.book) return;
+    if (ev.what === 'styles' && sheet === this.grid.sheetIndex) this.grid.remoteStyles(sheet, cells);
+    this.grid.refetch();
   }
 
   private button(cmd: string): HTMLButtonElement {
@@ -790,7 +905,7 @@ export class App {
       registerCommand({ id, title, description, changes, run, keys });
     cmd('edit.undo', 'Undo', 'Undo the last change to the workbook.', true, () => g.undo(), 'Mod+Z');
     cmd('edit.redo', 'Redo', 'Redo the last undone change.', true, () => g.redo(), 'Mod+Y');
-    cmd('edit.clear', 'Clear contents', 'Clear the contents of the selected cells.', true, () => g.clearSelection(), 'Delete');
+    cmd('edit.clear', 'Clear contents', 'Clear the contents of the selected cells.', true, async () => void (await g.clearSelection()), 'Delete');
     cmd('view.freeze-top-row', 'Freeze top row', 'Keep row 1 visible while scrolling.', false, () => g.freeze(1, 0));
     cmd('view.freeze-first-column', 'Freeze first column', 'Keep column A visible while scrolling.', false, () => g.freeze(0, 1));
     cmd('view.freeze-panes', 'Freeze panes', 'Keep the rows above and the columns left of the active cell visible.', false, () => g.freezeAtActive());
@@ -2078,7 +2193,7 @@ export class App {
   private sendPage(sheet: number): void {
     const o = this.open;
     if (!o) return;
-    void api('PATCH', `/api/workbooks/${o.id}/sheets/${sheet}`, { view: { page: o.pages[sheet] } }).catch(() => this.status('Page setup not saved', true));
+    void this.ordered(o.id, 'PATCH', `/api/workbooks/${o.id}/sheets/${sheet}`, { view: { page: o.pages[sheet] } }).catch(() => this.status('Page setup not saved', true));
     void this.refreshBreaks();
   }
 
@@ -2204,7 +2319,7 @@ export class App {
     this.flush();
     await this.saving;
     try {
-      await api('PUT', `/api/workbooks/${o.id}/locale`, { locale: tag });
+      await this.ordered(o.id, 'PUT', `/api/workbooks/${o.id}/locale`, { locale: tag });
     } catch (err) {
       this.status(err instanceof Error ? err.message : 'Locale not changed', true);
       return;
@@ -2484,8 +2599,10 @@ export class App {
     return null;
   }
 
-  private async openWorkbook(id: string, setHash = true): Promise<void> {
+  private async openWorkbook(id: string, setHash = true, again = false): Promise<void> {
     this.flush();
+    await this.saving;
+    this.saving = this.drainOffline(id).catch(() => undefined);
     await this.saving;
     this.collab.detach();
     let doc: WorkbookMeta & { collab?: { notes: Record<string, { text: string; author: string; time: string }>; threads: never[]; people: string[] }; protection?: { book: string[]; sheets: string[][] }; cells: [number, number, string][][]; formats?: [number, number, string][][]; styles?: [number, number, string][][]; merges?: Area[][]; rules?: string[][]; filters?: string[]; validations?: string[][]; tables?: string[]; pivots?: string[]; model?: string[]; whatif?: string[]; links?: [number, number, string][][]; theme?: string; cellStyles?: string[]; views?: SheetView[]; names?: Name[]; nameNotes?: [string, string][]; watches?: [number, number, number][] };
@@ -2512,6 +2629,7 @@ export class App {
       await e.loadValidations(book, i, doc.validations?.[i] ?? []);
       await e.loadLinks(book, i, doc.links?.[i] ?? []);
       if (doc.cells[i]?.length) await e.load(book, doc.cells[i], i);
+      await e.loadKept(book, i, (doc as { kept?: [number, number][][] }).kept?.[i] ?? []);
       await e.loadChips(book, i, (doc as { chips?: [number, number, string][][] }).chips?.[i] ?? []);
     }
     for (const [n, f] of doc.names ?? []) await e.defineName(book, n, f).catch(() => []);
@@ -2530,6 +2648,10 @@ export class App {
     this.grouped.clear();
     this.grid.localForms = ((doc as { locale?: string }).locale ?? 'en-US') !== 'en-US';
     const prev = this.open?.book;
+    if (this.stale) {
+      this.stale = '';
+      this.pending = new Map();
+    }
     this.open = { id, book, title: doc.title, sheets: doc.sheets, views: doc.sheets.map((_, i) => doc.views?.[i] ?? {}), names, macros: !!doc.macros, pages: doc.sheets.map((_, i) => cleanPage((doc.views?.[i] as { page?: unknown } | undefined)?.page)), locale: (doc as { locale?: string }).locale ?? 'en-US' };
     this.preview = false;
     this.viewState = 'normal';
@@ -2550,10 +2672,16 @@ export class App {
     document.title = `${doc.title} · FormCel`;
     this.renderTabs();
     await this.charts.layer.open();
-    this.audit.load((doc.watches ?? []) as [number, number, number][]);
+    this.watches = (doc.watches ?? []) as [number, number, number][];
+    this.audit.load(this.watches);
     this.tools.resetTemp();
     await this.calc.load(book, calcDoc);
-    this.showSheet(0);
+    const here = again ? { sheet: this.grid.sheetIndex, cell: this.grid.activeCell(), at: this.grid.scrollInfo(), bar: document.activeElement === p.formulaBar ? p.formulaBar.value : null, draft: this.grid.takeDraft() } : null;
+    this.showSheet(here ? Math.min(here.sheet, doc.sheets.length - 1) : 0);
+    if (here) {
+      this.grid.select(here.cell[0], here.cell[1], here.cell[0], here.cell[1], false);
+      this.grid.scrollTo(here.at.x, here.at.y);
+    }
     if (prev !== undefined && prev !== book) void e.dropWorkbook(prev).catch(() => undefined);
     if (prefs().defaultView === 'pagebreak') {
       this.preview = true;
@@ -2563,6 +2691,11 @@ export class App {
     this.button('edit.undo').disabled = true;
     this.button('edit.redo').disabled = true;
     this.grid.focus();
+    if (here && here.draft !== null) this.grid.startEdit(here.draft);
+    if (here && here.bar !== null) {
+      p.formulaBar.value = here.bar;
+      p.formulaBar.focus();
+    }
     window.setTimeout(() => void this.tools.openLink((i) => this.showSheet(i)), 300);
     this.auto.opened(id, (doc as unknown as { automation?: Parameters<Automation['opened']>[1] }).automation);
     void this.vba.opened(id);
@@ -2639,7 +2772,7 @@ export class App {
       this.currentRef = this.nameOf(this.currentRange) ?? this.currentRef;
       this.p.nameBox.value = this.currentRef;
       this.grid.focus();
-      await api('PUT', `/api/workbooks/${o.id}/names`, { name: text, refers });
+      await this.ordered(o.id, 'PUT', `/api/workbooks/${o.id}/names`, { name: text, refers });
       this.status('Saved');
     } catch (err) {
       this.nameBoxResult(err instanceof Error ? err.message : String(err));
@@ -2718,7 +2851,7 @@ export class App {
     const sheet = this.grid.sheetIndex;
     this.dashboard(on);
     o.views[sheet] = { ...(o.views[sheet] ?? {}), dashboard: on || null };
-    void api('PATCH', `/api/workbooks/${o.id}/sheets/${sheet}`, { view: { dashboard: on || null } }).catch(() => this.status('View not saved', true));
+    void this.ordered(o.id, 'PATCH', `/api/workbooks/${o.id}/sheets/${sheet}`, { view: { dashboard: on || null } }).catch(() => this.status('View not saved', true));
     this.grid.focus();
   }
 
@@ -2727,14 +2860,14 @@ export class App {
     if (!o) return;
     o.views[sheet] = { ...(o.views[sheet] ?? {}), ...part };
     this.renderTabs();
-    void api('PATCH', `/api/workbooks/${o.id}/sheets/${sheet}`, { view: Object.fromEntries(Object.entries(part).map(([k, v]) => [k, v ?? null])) }).catch(() => this.status('View not saved', true));
+    void this.ordered(o.id, 'PATCH', `/api/workbooks/${o.id}/sheets/${sheet}`, { view: Object.fromEntries(Object.entries(part).map(([k, v]) => [k, v ?? null])) }).catch(() => this.status('View not saved', true));
   }
 
   private async mirror(changes: Changed[]): Promise<void> {
     const o = this.open;
     const at = this.grid.sheetIndex;
     if (!o || this.grid.replaying || this.grouped.size < 2 || !this.grouped.has(at)) return;
-    const edits: [number, number, string][] = changes.filter(([s]) => s === at).map(([, r, c, t, f]) => [r, c, f ?? t]);
+    const edits: [number, number, string][] = changes.filter(([s]) => s === at).map(([, r, c, t, f, , , , kept]) => [r, c, kept ? KEPT + (f ?? t) : f ?? t]);
     if (!edits.length) return;
     const e = engine();
     const end = await e.undoMark(o.book);
@@ -2755,8 +2888,25 @@ export class App {
     window.clearTimeout(this.viewTimers.get(sheet));
     if (this.tools.isTemp(sheet)) return;
     this.viewTimers.set(sheet, window.setTimeout(() => {
-      void api('PATCH', `/api/workbooks/${o.id}/sheets/${sheet}`, { view }).catch(() => this.status('View not saved', true));
+      void this.ordered(o.id, 'PATCH', `/api/workbooks/${o.id}/sheets/${sheet}`, { view }).catch(() => this.status('View not saved', true));
     }, 500));
+  }
+
+  private sendNames(): void {
+    const o = this.open;
+    if (!o) return;
+    const read = engine().names(o.book);
+    this.status('Saving');
+    this.saving = this.saving.then(async () => {
+      try {
+        o.names = await read;
+        for (const [name, refers] of o.names) await this.send(o.id, 'PUT', `/api/workbooks/${o.id}/names`, { name, refers });
+        if (!this.pending.size) this.status('Saved');
+      } catch (err) {
+        this.status('Not saved', true);
+        this.p.save.title = err instanceof Error ? err.message : '';
+      }
+    });
   }
 
   private async refreshNames(): Promise<void> {
@@ -2772,11 +2922,12 @@ export class App {
     this.status('Saving');
     this.saving = this.saving.then(async () => {
       try {
-        await api('POST', `/api/workbooks/${o.id}/shift`, { sheet: s.sheet, rows: s.rows, at: s.at, n: Math.abs(s.delta), insert: s.delta > 0 });
+        await this.send(o.id, 'POST', `/api/workbooks/${o.id}/shift`, { sheet: s.sheet, rows: s.rows, at: s.at, n: Math.abs(s.delta), insert: s.delta > 0 }, opId());
         if (!this.pending.size) this.status('Saved');
       } catch (err) {
+        this.stale = o.id;
         this.status('Not saved', true);
-        this.p.save.title = err instanceof Error ? err.message : '';
+        this.p.save.title = `A row or column change was not saved, so FormCel stopped saving this workbook. Reload to go back to the saved copy.${err instanceof Error ? ` ${err.message}` : ''}`;
       }
     });
   }
@@ -2794,7 +2945,7 @@ export class App {
     this.status('Saving');
     this.saving = this.saving.then(async () => {
       try {
-        for (const [sheet, cells] of bySheet) await api('POST', `/api/workbooks/${o.id}/${what}`, { sheet, cells });
+        for (const [sheet, cells] of bySheet) await this.send(o.id, 'POST', `/api/workbooks/${o.id}/${what}`, { sheet, cells });
         if (!this.pending.size) this.status('Saved');
       } catch (err) {
         this.status('Not saved', true);
@@ -2816,7 +2967,7 @@ export class App {
     this.status('Saving');
     this.saving = this.saving.then(async () => {
       try {
-        for (const [sheet, cells] of bySheet) await api('POST', `/api/workbooks/${o.id}/links`, { sheet, cells });
+        for (const [sheet, cells] of bySheet) await this.send(o.id, 'POST', `/api/workbooks/${o.id}/links`, { sheet, cells });
         if (!this.pending.size) this.status('Saved');
       } catch (err) {
         this.status('Not saved', true);
@@ -2831,7 +2982,7 @@ export class App {
     if (!o) return;
     this.saving = this.saving.then(async () => {
       try {
-        await api('POST', `/api/workbooks/${o.id}/records`, { records: items });
+        await this.send(o.id, 'POST', `/api/workbooks/${o.id}/records`, { records: items });
       } catch (err) {
         this.status('Not saved', true);
         this.p.save.title = err instanceof Error ? err.message : '';
@@ -2852,7 +3003,7 @@ export class App {
     this.status('Saving');
     this.saving = this.saving.then(async () => {
       try {
-        for (const [sheet, cells] of bySheet) await api('POST', `/api/workbooks/${o.id}/cellchips`, { sheet, cells });
+        for (const [sheet, cells] of bySheet) await this.send(o.id, 'POST', `/api/workbooks/${o.id}/cellchips`, { sheet, cells });
         if (!this.pending.size) this.status('Saved');
       } catch (err) {
         this.status('Not saved', true);
@@ -3001,7 +3152,7 @@ export class App {
     this.status('Saving');
     this.saving = this.saving.then(async () => {
       try {
-        await api('PUT', `/api/workbooks/${o.id}/tables`, { lines });
+        await this.send(o.id, 'PUT', `/api/workbooks/${o.id}/tables`, { lines });
         if (!this.pending.size) this.status('Saved');
       } catch (err) {
         this.status('Not saved', true);
@@ -3033,7 +3184,7 @@ export class App {
     this.status('Saving');
     this.saving = this.saving.then(async () => {
       try {
-        await api('PUT', `/api/workbooks/${o.id}/pivots`, { lines });
+        await this.send(o.id, 'PUT', `/api/workbooks/${o.id}/pivots`, { lines });
         if (!this.pending.size) this.status('Saved');
       } catch (err) {
         this.status('Not saved', true);
@@ -3075,7 +3226,7 @@ export class App {
     this.status('Saving');
     this.saving = this.saving.then(async () => {
       try {
-        await api('PUT', `/api/workbooks/${o.id}/model`, { lines });
+        await this.send(o.id, 'PUT', `/api/workbooks/${o.id}/model`, { lines });
         if (!this.pending.size) this.status('Saved');
       } catch (err) {
         this.status('Not saved', true);
@@ -3274,7 +3425,7 @@ export class App {
     this.status('Saving');
     this.saving = this.saving.then(async () => {
       try {
-        await api('PUT', `/api/workbooks/${o.id}/validations`, { sheet, lines });
+        await this.send(o.id, 'PUT', `/api/workbooks/${o.id}/validations`, { sheet, lines });
         if (!this.pending.size) this.status('Saved');
       } catch (err) {
         this.status('Not saved', true);
@@ -3289,7 +3440,7 @@ export class App {
     this.status('Saving');
     this.saving = this.saving.then(async () => {
       try {
-        await api('PUT', `/api/workbooks/${o.id}/filter`, { sheet, text });
+        await this.send(o.id, 'PUT', `/api/workbooks/${o.id}/filter`, { sheet, text });
         if (!this.pending.size) this.status('Saved');
       } catch (err) {
         this.status('Not saved', true);
@@ -3304,7 +3455,7 @@ export class App {
     this.status('Saving');
     this.saving = this.saving.then(async () => {
       try {
-        await api('PUT', `/api/workbooks/${o.id}/rules`, { sheet, lines });
+        await this.send(o.id, 'PUT', `/api/workbooks/${o.id}/rules`, { sheet, lines });
         if (!this.pending.size) this.status('Saved');
       } catch (err) {
         this.status('Not saved', true);
@@ -3523,7 +3674,7 @@ export class App {
       try {
         const e = engine();
         const [t, cellStyles] = await Promise.all([e.theme(o.book), e.namedStyles(o.book)]);
-        await api('PUT', `/api/workbooks/${o.id}/look`, { theme: t.current, cell_styles: cellStyles });
+        await this.send(o.id, 'PUT', `/api/workbooks/${o.id}/look`, { theme: t.current, cell_styles: cellStyles });
         if (!this.pending.size) this.status('Saved');
       } catch (err) {
         this.status('Not saved', true);
@@ -3650,7 +3801,7 @@ export class App {
     this.status('Saving');
     this.saving = this.saving.then(async () => {
       try {
-        await api('PUT', `/api/workbooks/${o.id}/merges`, { sheet, areas });
+        await this.send(o.id, 'PUT', `/api/workbooks/${o.id}/merges`, { sheet, areas });
         if (!this.pending.size) this.status('Saved');
       } catch (err) {
         this.status('Not saved', true);
@@ -3977,7 +4128,7 @@ export class App {
         if (!o) return;
         this.grid.patch(await engine().defineName(o.book, name, refers));
         o.names = await engine().names(o.book);
-        await api('PUT', `/api/workbooks/${o.id}/names`, { name, refers });
+        await this.ordered(o.id, 'PUT', `/api/workbooks/${o.id}/names`, { name, refers });
       },
       sheetOp: async (op, i, arg) => {
         if (op === 'rename') this.renameSheetTo(i, String(arg));
@@ -3998,8 +4149,44 @@ export class App {
     this.grid.recorder?.({ k: 'sheetop', op: 'rename', sheet: i, name: o.sheets[i], to: name });
     o.sheets[i] = name;
     if (t) t.textContent = name;
-    void engine().renameSheet(o.book, i, name).then(() => this.refreshNames());
-    void api('PATCH', `/api/workbooks/${o.id}/sheets/${i}`, { name }).catch(() => this.status('Name not saved', true));
+    this.sendRename(i, name);
+  }
+
+  private sendRename(i: number, name: string): void {
+    const o = this.open;
+    if (!o) return;
+    this.flush();
+    this.status('Saving');
+    const renamed = engine().renameSheet(o.book, i, name);
+    this.saving = this.saving.then(async () => {
+      try {
+        await renamed;
+        await this.send(o.id, 'PATCH', `/api/workbooks/${o.id}/sheets/${i}`, { name });
+        if (!this.pending.size) this.status('Saved');
+      } catch {
+        this.status('Name not saved', true);
+      }
+    });
+    void renamed.then(async () => {
+      await this.refreshNames();
+      await this.grid.reloadLists();
+      await this.reloadLists();
+    });
+  }
+
+  private async reloadLists(place?: (sheet: number) => number | null): Promise<void> {
+    const o = this.open;
+    if (!o) return;
+    this.pivotLines = await engine().pivots(o.book);
+    if (place) {
+      this.pivotPanel?.hide();
+      this.watches = this.watches.flatMap(([s, r, c]): [number, number, number][] => {
+        const n = place(s);
+        return n === null ? [] : [[n, r, c]];
+      });
+      this.audit.load(this.watches);
+    }
+    await this.whatIf.sync();
   }
 
   private renameTab(i: number): void {
@@ -4021,8 +4208,7 @@ export class App {
         this.grid.recorder?.({ k: 'sheetop', op: 'rename', sheet: i, name: before, to: name });
         o.sheets[i] = name;
         t.textContent = name;
-        void engine().renameSheet(o.book, i, name).then(() => this.refreshNames());
-        void api('PATCH', `/api/workbooks/${o.id}/sheets/${i}`, { name }).catch(() => this.status('Name not saved', true));
+        this.sendRename(i, name);
       }
       this.grid.focus();
     };
@@ -4041,12 +4227,16 @@ export class App {
     this.flush();
     await this.saving;
     await engine().moveSheet(o.book, from, to);
-    await api('POST', `/api/workbooks/${o.id}/sheets/${from}/move`, { to });
+    await this.ordered(o.id, 'POST', `/api/workbooks/${o.id}/sheets/${from}/move`, { to }, true);
     o.sheets.splice(to, 0, o.sheets.splice(from, 1)[0]);
     o.views.splice(to, 0, o.views.splice(from, 1)[0]);
     o.pages.splice(to, 0, o.pages.splice(from, 1)[0]);
+    const order = o.sheets.map((_, n) => n);
+    order.splice(to, 0, order.splice(from, 1)[0]);
+    await this.reloadLists((s) => order.indexOf(s));
     this.grouped.clear();
-    await this.charts.layer.open();
+    if (this.behind === o.id) this.charts.layer.moved(from, to);
+    else await this.charts.layer.open();
     this.renderTabs();
     this.showSheet(to);
     this.button('edit.undo').disabled = true;
@@ -4081,6 +4271,7 @@ export class App {
     await e.loadValidations(o.book, last, doc.validations?.[k] ?? []);
     await e.loadLinks(o.book, last, doc.links?.[k] ?? []);
     if (doc.cells[k]?.length) await e.load(o.book, doc.cells[k], last);
+    await e.loadKept(o.book, last, (doc as { kept?: [number, number][][] }).kept?.[k] ?? []);
     await e.loadChips(o.book, last, (doc as { chips?: [number, number, string][][] }).chips?.[k] ?? []);
     if (k !== last) await e.moveSheet(o.book, last, k);
     o.sheets = doc.sheets;
@@ -4103,7 +4294,7 @@ export class App {
     o.views[i] = { ...(o.views[i] ?? {}), color: colour || undefined };
     this.renderTabs();
     if (this.grid.sheetIndex === i) this.grid.setColor(colour || undefined);
-    void api('PATCH', `/api/workbooks/${o.id}/sheets/${i}`, { view: { color: colour || null } }).catch(() => this.status('Colour not saved', true));
+    void this.ordered(o.id, 'PATCH', `/api/workbooks/${o.id}/sheets/${i}`, { view: { color: colour || null } }).catch(() => this.status('Colour not saved', true));
   }
 
   private async deleteSheet(i: number): Promise<void> {
@@ -4113,12 +4304,14 @@ export class App {
     this.flush();
     await this.saving;
     await engine().deleteSheet(o.book, i);
-    await api('DELETE', `/api/workbooks/${o.id}/sheets/${i}`);
+    await this.ordered(o.id, 'DELETE', `/api/workbooks/${o.id}/sheets/${i}`, undefined, true);
     o.sheets.splice(i, 1);
     o.views.splice(i, 1);
     o.pages.splice(i, 1);
+    await this.reloadLists((s) => (s === i ? null : s > i ? s - 1 : s));
     this.grouped.clear();
-    await this.charts.layer.open();
+    if (this.behind === o.id) this.charts.layer.moved(i, null);
+    else await this.charts.layer.open();
     this.renderTabs();
     this.showSheet(Math.min(i, o.sheets.length - 1));
     this.button('edit.undo').disabled = true;
@@ -4134,7 +4327,7 @@ export class App {
     if (!o) return 0;
     const at = o.sheets.indexOf(name);
     if (at >= 0) return at;
-    await api('POST', `/api/workbooks/${o.id}/sheets`, { name });
+    await this.ordered(o.id, 'POST', `/api/workbooks/${o.id}/sheets`, { name }, true);
     const i = await engine().addSheet(o.book, name);
     o.sheets.push(name);
     o.views.push({});
@@ -4149,7 +4342,7 @@ export class App {
     while (o.sheets.includes(`Sheet${n}`)) n++;
     const name = `Sheet${n}`;
     this.grid.recorder?.({ k: 'sheetop', op: 'add', sheet: o.sheets.length, name });
-    await api('POST', `/api/workbooks/${o.id}/sheets`, { name });
+    await this.ordered(o.id, 'POST', `/api/workbooks/${o.id}/sheets`, { name }, true);
     const i = await engine().addSheet(o.book, name);
     o.sheets.push(name);
     o.views.push({});
@@ -4162,7 +4355,7 @@ export class App {
     if (!o) throw new Error('No workbook is open.');
     let name = base;
     for (let n = 2; o.sheets.some((s) => s.toLowerCase() === name.toLowerCase()); n++) name = `${base} ${n}`;
-    await api('POST', `/api/workbooks/${o.id}/sheets`, { name });
+    await this.ordered(o.id, 'POST', `/api/workbooks/${o.id}/sheets`, { name }, true);
     const i = await engine().addSheet(o.book, name);
     o.sheets.push(name);
     o.views.push({});
@@ -4195,7 +4388,7 @@ export class App {
     this.status('Saving');
     this.saving = this.saving.then(async () => {
       try {
-        await api('PUT', `/api/workbooks/${o.id}/whatif`, { lines });
+        await this.send(o.id, 'PUT', `/api/workbooks/${o.id}/whatif`, { lines });
         if (!this.pending.size) this.status('Saved');
       } catch (err) {
         this.status('Not saved', true);
@@ -4204,18 +4397,38 @@ export class App {
     });
   }
 
+  private get saving(): Promise<void> {
+    return this.chain;
+  }
+
+  private set saving(next: Promise<void>) {
+    this.busy++;
+    this.chain = next;
+    const done = () => {
+      this.busy--;
+    };
+    void next.then(done, done);
+  }
+
+  private ordered(id: string, method: string, url: string, body?: unknown, once = false): Promise<void> {
+    const sent = this.saving.then(() => this.send(id, method, url, body, once ? opId() : undefined));
+    this.saving = sent.catch(() => undefined);
+    return sent;
+  }
+
   private status(text: string, error = false): void {
+    if (text === 'Saved' && this.open && this.behind === this.open.id) text = 'Offline: changes kept on this computer';
     this.p.saveText.nodeValue = text;
     this.p.save.dataset.state = error ? 'error' : 'ok';
     if (this.p.save.title !== text) this.p.save.title = text;
   }
 
   private queueSave(changes: Changed[]): void {
-    for (const [s, r, c, t, f] of changes) {
+    for (const [s, r, c, t, f, , , , kept] of changes) {
       if (f?.startsWith('{=')) continue;
       let m = this.pending.get(s);
       if (!m) this.pending.set(s, (m = new Map()));
-      m.set(`${r}:${c}`, [r, c, f ?? t]);
+      m.set(`${r}:${c}`, [r, c, kept ? KEPT + (f ?? t) : f ?? t]);
     }
     this.status('Saving');
     window.clearTimeout(this.timer);
@@ -4228,7 +4441,7 @@ export class App {
     this.status('Saving');
     this.saving = this.saving.then(async () => {
       try {
-        await api('PUT', `/api/workbooks/${o.id}/objects`, { sheet, objects: list });
+        await this.send(o.id, 'PUT', `/api/workbooks/${o.id}/objects`, { sheet, objects: list });
         if (!this.pending.size) this.status('Saved');
       } catch (err) {
         this.status('Not saved', true);
@@ -4237,16 +4450,60 @@ export class App {
     });
   }
 
+  private async send(id: string, method: string, url: string, body: unknown, once?: string): Promise<void> {
+    if (this.stale === id) throw new Error('An earlier row or column change was not saved.');
+    try {
+      await this.drainOffline(id);
+      await api(method, url, body, once);
+    } catch (err) {
+      if (this.stale === id || !isNetworkFailure(err)) throw err;
+      await keepRequest(id, { method, url, body, once });
+      this.keptOffline(id);
+    }
+  }
+
+  private keptOffline(id: string): void {
+    this.behind = id;
+    if (this.open?.id !== id) return;
+    this.status('Offline: changes kept on this computer');
+    this.p.save.title = 'The engine could not be reached. FormCel keeps your changes on this computer and sends them when it can.';
+    this.watchOffline(id);
+  }
+
+  private async confirmSaved(): Promise<void> {
+    if (this.pending.size || this.p.save.dataset.state === 'error') return;
+    if (this.open && (await waiting(this.open.id))) return;
+    this.status('Saved');
+  }
+
   private async drainOffline(id: string): Promise<void> {
-    if (!(await waiting(id))) return;
-    const sent = await replay(id, async (sheet, cells) => {
+    if (!(await waiting(id))) {
+      if (this.behind === id) this.behind = '';
+      return;
+    }
+    let lost = '';
+    const sent = await replay(id, async ({ id: entry = -1, sheet, cells, req }) => {
+      if (lost) return;
       try {
-        await api('POST', `/api/workbooks/${id}/cells?why=${encodeURIComponent('Sent after being offline')}`, { sheet, cells });
+        if (req) await api(req.method, req.url, req.body, req.once);
+        else await api('POST', `/api/workbooks/${id}/cells?why=${encodeURIComponent('Sent after being offline')}`, { sheet, cells });
       } catch (err) {
-        if (isNetworkFailure(err)) throw err;
-        this.collab?.refused(`A change made while offline was refused: ${err instanceof Error ? err.message : 'not saved'}`);
+        const answered = (this.tries.get(entry) ?? 0) + 1;
+        this.tries.set(entry, answered);
+        if (isNetworkFailure(err) && (err instanceof TypeError || answered < 5)) throw err;
+        const why = err instanceof Error ? err.message : 'not saved';
+        if (req?.once) lost = why;
+        else this.collab?.refused(`A change made while offline was refused: ${why}`);
       }
     });
+    if (this.behind === id) this.behind = '';
+    if (lost) {
+      await drop(id);
+      this.stale = id;
+      this.status('Not saved', true);
+      this.p.save.title = `A row, column or sheet change was not saved, so FormCel stopped saving this workbook. Reload to go back to the saved copy. ${lost}`;
+      throw new Error(lost);
+    }
     if (sent) this.status(`Sent ${sent} change${sent === 1 ? '' : 's'} kept while offline`);
   }
 
@@ -4260,7 +4517,7 @@ export class App {
           if (!this.pending.size) this.status('Saved');
           this.p.save.title = '';
         } catch {
-          this.watchOffline(id);
+          if (this.stale !== id) this.watchOffline(id);
         }
       });
     }, 15000);
@@ -4270,11 +4527,12 @@ export class App {
     this.charts.layer.flush();
     window.clearTimeout(this.timer);
     const o = this.open;
-    if (!o || !this.pending.size) return;
+    if (!o || !this.pending.size || this.stale === o.id) return;
     const batches = [...this.pending.entries()];
     this.pending = new Map();
     const why = takeAction();
     this.saving = this.saving.then(async () => {
+      if (this.stale === o.id) return;
       try {
         await this.drainOffline(o.id);
         let first = true;
@@ -4284,12 +4542,10 @@ export class App {
         }
         if (!this.pending.size) this.status('Saved');
       } catch (err) {
-        if (isNetworkFailure(err)) {
+        if (this.stale !== o.id && isNetworkFailure(err)) {
           try {
-            for (const [sheet, m] of batches) await keep(o.id, sheet, [...m.values()]);
-            this.status('Offline: changes kept on this computer');
-            this.p.save.title = 'The engine could not be reached. FormCel keeps your changes on this computer and sends them when it can.';
-            this.watchOffline(o.id);
+            for (const [sheet, m] of batches) await keep(o.id, sheet, await this.calc.canonical([...m.values()]).catch(() => [...m.values()]));
+            this.keptOffline(o.id);
             return;
           } catch {
             this.status('Not saved', true);

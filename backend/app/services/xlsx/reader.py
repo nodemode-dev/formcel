@@ -75,7 +75,7 @@ def _value(cell, epoch, notes: Counter) -> str | None:
     if cell.data_type == "e":
         return str(v)
     s = str(v)
-    return s if "@" in (cell.number_format or "") or reads_as_text(s) else "'" + s
+    return s if cell.number_format == "@" or reads_as_text(s) else "'" + s
 
 
 def _axis(dims, px_of, default_px: int | None, upto: int, notes: Counter) -> dict:
@@ -166,7 +166,7 @@ def read(data: bytes) -> dict:
     drawn = scan_charts(data)
     sheets = []
     for si, ws in enumerate(wb.worksheets):
-        cells, formats, styles, links = [], [], [], []
+        cells, formats, styles, links, kept = [], [], [], [], []
         flagged: dict[tuple[int, int], int] = {}
         max_c = 0
         found, skip = members(ws)
@@ -178,6 +178,8 @@ def read(data: bytes) -> dict:
             if v is not None and v != "'":
                 cells.append((r0, c0, v))
                 max_c = max(max_c, c)
+                if cell.number_format == "@" and cell.data_type != "s" and (v.startswith("=") or not isinstance(cell.value, str)):
+                    kept.append((r0, c0))
             code = cell.number_format
             sname = style_name_in(cell.style or "Normal") if cell.has_style else "Normal"
             base = known.get(sname) if sname != "Normal" else None
@@ -235,7 +237,7 @@ def read(data: bytes) -> dict:
                 if t.autoFilter is not None and t.autoFilter.filterColumn:
                     autofilter = filter_in(ws, wb, view, notes, af=t.autoFilter)
                     break
-        sheets.append({"name": ws.title[:31], "cells": cells, "formats": formats, "styles": styles, "merges": merges, "links": links, "rules": rules, "filter": autofilter, "validations": valid, "view": view, "objects": objects, "notes": notes_in(ws), "threads": threads[len(sheets)] if len(sheets) < len(threads) else [], "protection": sheet_in(ws, flagged) + (kept_ranges[len(sheets)] if len(sheets) < len(kept_ranges) else []), "arrays": [a[:4] for a in found if a[4] not in dynamic]})
+        sheets.append({"name": ws.title[:31], "cells": cells, "kept": kept, "formats": formats, "styles": styles, "merges": merges, "links": links, "rules": rules, "filter": autofilter, "validations": valid, "view": view, "objects": objects, "notes": notes_in(ws), "threads": threads[len(sheets)] if len(sheets) < len(threads) else [], "protection": sheet_in(ws, flagged) + (kept_ranges[len(sheets)] if len(sheets) < len(kept_ranges) else []), "arrays": [a[:4] for a in found if a[4] not in dynamic]})
     for pos, entry in sheets_in(wb, notes):
         sheets.insert(pos, entry)
     order = {s.title: i for i, s in enumerate(wb._sheets)}

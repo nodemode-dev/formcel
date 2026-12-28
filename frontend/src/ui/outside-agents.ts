@@ -3,7 +3,7 @@ import type { ConsentChoice, ConsentRequest, StoredChoice, StoredChoiceState } f
 
 interface Asked { request?: unknown; agent?: unknown; what?: unknown; answers?: unknown; alwaysCovers?: unknown; expiresAt?: unknown }
 interface Stored { allowed?: boolean; choice?: StoredChoice; sealBroken?: boolean }
-type Reply = (message: Record<string, unknown>) => void;
+type Reply = (message: Record<string, unknown>) => boolean;
 
 const UNNAMED = 'an outside agent';
 const CHOICES: ConsentChoice[] = ['deny', 'once', 'always'];
@@ -11,7 +11,7 @@ const adders: Array<(request: ConsentRequest) => void> = [];
 const withdrawers: Array<(id: string) => void> = [];
 const early: ConsentRequest[] = [];
 const open = new Map<string, ConsentRequest>();
-let reply: Reply = () => undefined;
+let reply: Reply = () => false;
 const SETTLE_MS = 1000;
 let changedAt = 0;
 const changed = (): void => { changedAt = Date.now(); };
@@ -50,9 +50,11 @@ export const outsideAgents = {
       window.setTimeout(() => { if (open.get(id) === held) for (const add of adders) add(held); }, 0);
       return Promise.resolve();
     }
+    if (!reply({ t: 'result', id, ok: true, result: choice === 'deny' ? { allowed: false } : choice === 'once' ? { allowed: true, once: true } : { allowed: true } })) {
+      return Promise.reject(new Error('The window is not connected to the engine.'));
+    }
     open.delete(id);
     changed();
-    reply({ t: 'result', id, ok: true, result: choice === 'deny' ? { allowed: false } : choice === 'once' ? { allowed: true, once: true } : { allowed: true } });
     return Promise.resolve();
   },
   async get(): Promise<StoredChoiceState> {

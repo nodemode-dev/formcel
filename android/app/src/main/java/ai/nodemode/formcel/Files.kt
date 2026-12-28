@@ -12,8 +12,10 @@ import java.io.OutputStream
 
 object Files {
     private const val NAME_MAX = 120
+    private const val BYTES_MAX = 235
     private const val SIZE_MAX = 1L shl 30
-    private val unsafe = Regex("[^A-Za-z0-9 ._()-]")
+    private val unsafe = Regex("[^\\p{L}\\p{M}\\p{N} ._()-]")
+    private val reserved = Regex("(?i)(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9]) *(\\..*)?")
     private val known = listOf(".xlsx", ".xlsm", ".xls", ".ods", ".csv", ".tsv", ".txt")
     private val byType = mapOf(
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" to ".xlsx",
@@ -53,9 +55,18 @@ object Files {
         }
     }
 
+    private fun fit(name: String): String {
+        val dot = name.lastIndexOf('.')
+        val tail = if (dot >= 0 && name.length - dot <= 9) name.substring(dot) else ""
+        var stem = name.dropLast(tail.length).take(NAME_MAX - tail.length)
+        while (stem.isNotEmpty() && (stem.last().isHighSurrogate() || (stem + tail).toByteArray().size > BYTES_MAX)) stem = stem.dropLast(1)
+        val kept = (stem + tail).trim('.', ' ')
+        return if (reserved.matches(kept)) "_$kept" else kept
+    }
+
     fun bringIn(context: Context, uri: Uri): File? = runCatching {
         if (uri.scheme != ContentResolver.SCHEME_CONTENT) return null
-        val given = displayName(context, uri)?.let { unsafe.replace(it, "_").trim('.', ' ') }.orEmpty().take(NAME_MAX)
+        val given = displayName(context, uri)?.let { fit(unsafe.replace(it, "_").trim('.', ' ')) }.orEmpty()
         val type = context.contentResolver.getType(uri)?.lowercase()
         val ending = known.firstOrNull { given.lowercase().endsWith(it) }
         val name = when {

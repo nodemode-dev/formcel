@@ -102,7 +102,11 @@ def type_when_ready(session: terminal.Session, text: str, limit: float = 45.0) -
 
 
 def child_env(path: str | None = None) -> dict:
-    return agent_lookup.child_env(path, front=[config.REPO_DIR], extra={"CLAUDE_PROJECT_DIR": str(config.REPO_DIR)}, shell_timeout=SHELL_WAIT)
+    return agent_lookup.child_env(path, front=app_folders(), extra={"CLAUDE_PROJECT_DIR": terminal.work_dir()}, shell_timeout=SHELL_WAIT)
+
+
+def app_folders() -> list:
+    return [] if getattr(sys, "frozen", False) else [config.REPO_DIR]
 
 
 def setting(kind: str) -> str | None:
@@ -359,7 +363,7 @@ def _drain(proc: subprocess.Popen, gen: int) -> None:
 
 def mcp_config() -> str | None:
     path = config.REPO_DIR / ".mcp.json"
-    return str(path) if path.is_file() else None
+    return str(path) if not getattr(sys, "frozen", False) and path.is_file() else None
 
 
 def start(mode: str = "ask", fresh: bool = False, port: int | None = None) -> dict:
@@ -391,7 +395,7 @@ def start(mode: str = "ask", fresh: bool = False, port: int | None = None) -> di
 
     forget_files("chat")
     try:
-        argv, _ = launch(words, NOTE, inapp_mcp_file("chat", port) if port else mcp_config(), "chat", str(config.REPO_DIR))
+        argv, _ = launch(words, NOTE, inapp_mcp_file("chat", port) if port else mcp_config(), "chat", terminal.work_dir())
     except OSError as exc:
         forget_files("chat")
         set_state("exited")
@@ -403,7 +407,7 @@ def start(mode: str = "ask", fresh: bool = False, port: int | None = None) -> di
     AGENT.names.clear()
     set_state("starting")
     try:
-        proc = subprocess.Popen(argv, cwd=str(config.REPO_DIR), env=child_env(found["path"]) | ({INAPP_VAR: agents.mint("chat")} if port else {}), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1)
+        proc = subprocess.Popen(argv, cwd=terminal.work_dir(), env=child_env(found["path"]) | ({INAPP_VAR: agents.mint("chat")} if port else {}), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1)
     except OSError as exc:
         forget_files("chat")
         set_state("exited")
@@ -466,7 +470,7 @@ def inapp_mcp_config(port: int) -> str:
 
 
 def terminal_env(path: str | None = None, token: str | None = None, extra: dict | None = None) -> dict:
-    return agent_lookup.child_env(path, base=terminal.base_env(), front=[config.REPO_DIR], extra={INAPP_VAR: token or agents.mint(uuid.uuid4().hex)} | (extra or {}), shell_timeout=SHELL_WAIT)
+    return agent_lookup.child_env(path, base=terminal.base_env(), front=app_folders(), extra={INAPP_VAR: token or agents.mint(uuid.uuid4().hex)} | (extra or {}), shell_timeout=SHELL_WAIT)
 
 
 def inapp_mcp_file(owner: str, port: int) -> str:
@@ -504,7 +508,7 @@ def open_terminal(port: int, prompt: str | None = None, resume: str | None = Non
             raise LookupError(said(found))
         path = found.path
         title = "Claude Code (from Chat)" if resume else "Claude Code"
-        folder = str(config.REPO_DIR) if resume else workdir(document_folder)
+        folder = terminal.work_dir() if resume else workdir(document_folder)
         token = agents.mint(uuid.uuid4().hex)
         try:
             conf = inapp_mcp_file(token, port)

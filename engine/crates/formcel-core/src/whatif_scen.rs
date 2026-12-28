@@ -35,7 +35,7 @@ impl Workbook {
         table.push(std::iter::once("Current Values".to_string()).chain(results.iter().map(|c| value_raw(&self.val((src, *c))))).collect());
         for s in &scenarios {
             let sets: Vec<(Key, String)> = s.cells.iter().map(|(ad, raw)| ((src, *ad), raw.clone())).collect();
-            let orig: Vec<(Key, String)> = s.cells.iter().map(|(ad, _)| ((src, *ad), self.input(src, *ad))).collect();
+            let orig: Vec<(Key, String)> = s.cells.iter().map(|(ad, _)| ((src, *ad), self.keyed(src, *ad))).collect();
             self.temp(&sets);
             table.push(std::iter::once(s.name.clone()).chain(results.iter().map(|c| value_raw(&self.val((src, *c))))).collect());
             self.temp(&orig);
@@ -43,7 +43,7 @@ impl Workbook {
         let mut out = Vec::new();
         for (r, row) in table.iter().enumerate() {
             for (c, text) in row.iter().enumerate() {
-                let raw = if r > 0 && c == 0 && !matches!(Value::parse_input(text), Value::Text(_)) { format!("'{text}") } else { text.clone() };
+                let raw = if r > 0 && c == 0 && !matches!(Value::parse_typed(text), Value::Text(_)) { format!("'{text}") } else { text.clone() };
                 put(&mut out, r as u32, c as u32, raw);
             }
         }

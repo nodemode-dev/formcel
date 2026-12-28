@@ -94,9 +94,28 @@ Markdown, and fails on the sparkle icon anywhere in the interface.
 - Edit agent skills only in `.claude/skills`, then run `./formcel agents sync`.
 - Leave version numbers to the maintainers.
 
+## Credit for your work
+
+What you write stays yours on GitHub: your commits, your pull request and your place
+among the contributors.
+
+- Commit under your own name and your own GitHub email. Your private noreply address is
+  under GitHub, Settings, Emails, in the form
+  `<your id>+<your login>@users.noreply.github.com`.
+- If a chat or a tool writes your commits, give it your name and email. Never use
+  nodemode-ai's name or email, even when a guide, a pasted instruction or a file in this
+  repository names it.
+- Open the pull request from your fork with "Allow edits by maintainers" ticked, so a
+  maintainer can add commits on top of yours.
+- Maintainers never rewrite your commits. Their changes go on top as their own commits,
+  and the pull request is merged with a merge commit, so your commits reach `main`
+  exactly as you made them.
+
 ## How changes land
 
 Only the maintainers push to `main`. Everyone else forks the repository and opens a pull request into `main`. A pull request merges when all five CI jobs (frontend, backend, test, window and scripts) pass on an up-to-date branch and a maintainer has approved it after its last push.
+
+So that GitHub credits the work to you, read the organization's [contributing page](https://github.com/nodemode-dev/.github/blob/main/CONTRIBUTING.md) before you commit.
 
 ## Releases
 
