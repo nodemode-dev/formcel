@@ -49,7 +49,7 @@ FormCel is the Form family's spreadsheet app. This skill is for changing its cod
 
 ## Commits
 
-One author and committer, `nodemode-ai <mackin@nodemode.ai>`. No `Co-Authored-By` or `Claude-Session` trailer and no "Generated with" line. Message style: `type(scope): plain sentence (X.Y.Z)`.
+One author and committer, `nodemode-ai <mackin@nodemode.ai>`, for nodemode-ai's own work. Working for a contributor, commit under the contributor's own name and GitHub email instead, and never re-author, re-sign, squash or rebase anyone else's commits. No `Co-Authored-By` or `Claude-Session` trailer and no "Generated with" line. Message style: `type(scope): plain sentence (X.Y.Z)`.
 
 ## Before finishing
 
