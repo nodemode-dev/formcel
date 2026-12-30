@@ -142,6 +142,21 @@ On Linux and Windows FormCel draws its own titlebar: the menus, the workbook nam
 
 The pages replay the engine's recorded answers that open each workbook; saving and everything else that needs the engine process says so. The same three demos open inside the app from Home, from Help > Demos, or with the `demo-sales`, `demo-whatif` and `demo-lab` commands, each as a new workbook.
 
+<!-- formbench:start -->
+## FormBench
+
+<p>
+  <a href="https://formai.tools/benchmarks/formcel/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://formai.tools/benchmarks/formcel/score-dark.svg">
+      <img src="https://formai.tools/benchmarks/formcel/score.svg" alt="FormCel's current FormBench scores: Parity and Beyond" width="720">
+    </picture>
+  </a>
+</p>
+
+How FormCel compares with what it replaces and with its open rivals, check by check: [formai.tools/benchmarks/formcel](https://formai.tools/benchmarks/formcel/). The picture always shows the newest scores.
+<!-- formbench:end -->
+
 ## Download
 
 | Platform | Download | Release |
